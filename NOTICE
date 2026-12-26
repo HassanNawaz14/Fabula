@@ -1,0 +1,27 @@
+Fabula
+Copyright 2026 Hafiz Muhammad Hassan, Muhammad Ibrahim, and Shanzey Shahid
+
+This repository contains original source code, documentation, diagrams, synthetic
+data, and evaluation records for the Fabula project.
+
+Licensing
+---------
+- Source code: Apache License, Version 2.0 (see LICENSE).
+- Research paper, technical report, synthetic data, evaluation records, and
+  original diagrams: Creative Commons Attribution 4.0 International (CC BY 4.0).
+- Third-party Python dependencies retain their own licenses.
+
+Model weights and upstream licenses
+-----------------------------------
+Model weights are not distributed in this repository. The model manifest records
+the exact artifacts used in the evaluation.
+
+- Qwen2.5-7B-Instruct and Qwen2.5-3B-Instruct, including fine-tuned derivatives,
+  are provided by the Qwen Team at Alibaba Cloud under the Apache License 2.0.
+- Llama-3.2-1B-Instruct, including fine-tuned derivatives, is provided by Meta
+  Platforms, Inc. under the Llama 3.2 Community License. Use and redistribution
+  are subject to that license, including its acceptable use policy and naming
+  and attribution requirements.
+
+Please review the upstream model cards and license texts before using or
+redistributing any model artifacts referenced by this project.

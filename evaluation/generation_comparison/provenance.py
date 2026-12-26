@@ -155,17 +155,22 @@ def blueprint_provenance(raw: str, bundle_dir: Path | None, inventory: set[str])
         "outline_timeline_lines": len(bp.timeline),
         "outline_clue_lines": len(bp.clues),
         "outline_knowledge_npcs": len(bp.knowledge),
-        "outline_has_difficulty": bool(re.search(r"\|(easy|normal|hard)\|", raw.splitlines()[0] if raw else "")),
+        "outline_has_difficulty": bool(
+            re.search(r"\|(easy|normal|hard)\|", raw.splitlines()[0] if raw else "")
+        ),
     }
     details: dict[str, Any] = {"line_classes": classes}
     if bundle_dir and bundle_dir.is_dir():
         from fabula.schemas import Bundle  # noqa: F401  (load via fabula_eval helper)
+
         sys.path.insert(0, str(HERE))
         from fabula_eval import load_bundle_dir
 
         b = load_bundle_dir(bundle_dir)
         outline_clue_ids = {_identifier(c.id, "clue") for c in bp.clues}
-        added_clues = [c.id for c in b.clues.clues if _identifier(c.id, "clue") not in outline_clue_ids]
+        added_clues = [
+            c.id for c in b.clues.clues if _identifier(c.id, "clue") not in outline_clue_ids
+        ]
         bundle_clue_ids = {_identifier(c.id, "clue") for c in b.clues.clues}
         dropped_clues = [c for c in sorted(outline_clue_ids) if c not in bundle_clue_ids]
         facts = [f for files in b.npcs.values() for f in files.memory.facts]
@@ -188,7 +193,9 @@ def blueprint_provenance(raw: str, bundle_dir: Path | None, inventory: set[str])
 
 
 # ============================================================ 3B: raw vs final
-def staged_provenance(run_id: str, events: list[dict[str, Any]], bundle_dir: Path | None) -> dict[str, Any]:
+def staged_provenance(
+    run_id: str, events: list[dict[str, Any]], bundle_dir: Path | None
+) -> dict[str, Any]:
     from fabula.schemas import CastDocument, NpcStageOutput, TruthStageOutput, WorldDocument
 
     calls = [e for e in events if e.get("event") == "model_call" and e.get("run_id") == run_id]
@@ -199,15 +206,22 @@ def staged_provenance(run_id: str, events: list[dict[str, Any]], bundle_dir: Pat
         attempts[key] = attempts.get(key, 0) + 1
         if c.get("raw_file"):
             accepted[key] = c  # the last saved attempt of a stage is the one that was accepted
-    raw_texts = {k: Path(v["raw_file"]).read_text(encoding="utf-8") for k, v in accepted.items()
-                 if Path(v["raw_file"]).is_file()}
+    raw_texts = {
+        k: Path(v["raw_file"]).read_text(encoding="utf-8")
+        for k, v in accepted.items()
+        if Path(v["raw_file"]).is_file()
+    }
     row: dict[str, Any] = {
         "stages_with_raw_output": len(raw_texts),
         "stage_attempts_total": sum(attempts.values()),
         "stages_retried": sum(1 for n in attempts.values() if n > 1),
         "raw_text_contains_account_prefix": any("account_" in t for t in raw_texts.values()),
     }
-    details: dict[str, Any] = {"python_added_facts": [], "python_changed_clues": [], "other_differences": []}
+    details: dict[str, Any] = {
+        "python_added_facts": [],
+        "python_changed_clues": [],
+        "other_differences": [],
+    }
     if not bundle_dir or not bundle_dir.is_dir():
         return {"row": row, "details": details}
     sys.path.insert(0, str(HERE))
@@ -227,7 +241,9 @@ def staged_provenance(run_id: str, events: list[dict[str, Any]], bundle_dir: Pat
             elif npc:
                 parsed[f"npc:{npc}"] = NpcStageOutput.model_validate_json(text)
         except Exception as exc:
-            details["other_differences"].append(f"raw {stage} {npc or ''} did not parse: {str(exc)[:120]}")
+            details["other_differences"].append(
+                f"raw {stage} {npc or ''} did not parse: {str(exc)[:120]}"
+            )
     if "world" in parsed and parsed["world"] != b.world:
         details["other_differences"].append("world.json differs from raw world output")
     if "truth" in parsed:
@@ -240,8 +256,12 @@ def staged_provenance(run_id: str, events: list[dict[str, Any]], bundle_dir: Pat
                 details["python_changed_clues"].append({"clue": c.id, "change": "added by Python"})
             elif rc.implies != c.implies:
                 details["python_changed_clues"].append(
-                    {"clue": c.id, "change": "implies changed",
-                     "added_links": [x for x in c.implies if x not in rc.implies]})
+                    {
+                        "clue": c.id,
+                        "change": "implies changed",
+                        "added_links": [x for x in c.implies if x not in rc.implies],
+                    }
+                )
     raw_culprit = parsed.get(f"npc:{culprit}")
     for npc_id, files in b.npcs.items():
         raw_npc = parsed.get(f"npc:{npc_id}")
@@ -254,23 +274,40 @@ def staged_provenance(run_id: str, events: list[dict[str, Any]], bundle_dir: Pat
         for f in files.memory.facts:
             if f.id not in raw_ids:
                 details["python_added_facts"].append(
-                    {"npc": npc_id, "fact_id": f.id, "source": f.source.value, "secret": f.secret, "what": f.what})
+                    {
+                        "npc": npc_id,
+                        "fact_id": f.id,
+                        "source": f.source.value,
+                        "secret": f.secret,
+                        "what": f.what,
+                    }
+                )
     row.update(
         python_added_facts=len(details["python_added_facts"]),
         python_changed_clues=len(details["python_changed_clues"]),
         other_differences=len(details["other_differences"]),
         raw_culprit_had_secret_deed=(
-            any(f.source.value == "did" and f.secret for f in raw_culprit.memory.facts) if raw_culprit else None),
+            any(f.source.value == "did" and f.secret for f in raw_culprit.memory.facts)
+            if raw_culprit
+            else None
+        ),
         raw_culprit_fact_sources=(
-            ";".join(f"{f.source.value}/{'secret' if f.secret else 'open'}" for f in raw_culprit.memory.facts)
-            if raw_culprit else None),
+            ";".join(
+                f"{f.source.value}/{'secret' if f.secret else 'open'}"
+                for f in raw_culprit.memory.facts
+            )
+            if raw_culprit
+            else None
+        ),
     )
     return {"row": row, "details": details}
 
 
 # ============================================================ main
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("--repo", default=str(HERE.parent / "Fabula"))
     p.add_argument("--results", default=str(RESULTS))
     p.add_argument("--steps", help="comma-separated steps (default: all)")
@@ -294,7 +331,9 @@ def main(argv: list[str] | None = None) -> int:
         base = {k: r.get(k) for k in ("run_id", "step", "route", "condition", "seed", "status")}
         bundle = Path(r["bundle_dir"]) if r.get("bundle_dir") else None
         if r["route"] == "fast":
-            raws = sorted(Path(r["raw_dir"]).glob("call*_blueprint.txt")) if r.get("raw_dir") else []
+            raws = (
+                sorted(Path(r["raw_dir"]).glob("call*_blueprint.txt")) if r.get("raw_dir") else []
+            )
             if not raws:
                 rows.append({**base, "note": "no raw outline saved"})
                 continue
@@ -311,42 +350,76 @@ def main(argv: list[str] | None = None) -> int:
         w = csv.DictWriter(fh, fieldnames=keys)
         w.writeheader()
         w.writerows(rows)
-    (out / "provenance_details.json").write_text(json.dumps(all_details, indent=2, ensure_ascii=False), encoding="utf-8")
+    (out / "provenance_details.json").write_text(
+        json.dumps(all_details, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
-    md = ["# Provenance: model vs Python", "", f"Template inventory: {len(inventory)} distinct normalised outline lines from 2,000 template outlines.", ""]
+    md = [
+        "# Provenance: model vs Python",
+        "",
+        f"Template inventory: {len(inventory)} distinct normalised outline lines from 2,000 template outlines.",
+        "",
+    ]
     fast = [r for r in rows if r["route"] == "fast" and r.get("outline_lines")]
     if fast:
-        md += ["## Blueprint route (1B)", "",
-               "| run | cond | outline lines | exact / fields omitted / partly changed / novel | target | method | motive | NPCs outline→bundle | clues outline→bundle (added / dropped by compiler) | facts from outline / from compiler templates |",
-               "|---|---|---|---|---|---|---|---|---|---|"]
+        md += [
+            "## Blueprint route (1B)",
+            "",
+            "| run | cond | outline lines | exact / fields omitted / partly changed / novel | target | method | motive | NPCs outline→bundle | clues outline→bundle (added / dropped by compiler) | facts from outline / from compiler templates |",
+            "|---|---|---|---|---|---|---|---|---|---|",
+        ]
         for r in fast:
-            md.append(f"| {r['run_id']} | {r['condition']} | {r['outline_lines']} | {r['lines_template_exact']} / {r['lines_template_fields_omitted']} / {r['lines_template_partly_changed']} / {r['lines_novel']} | "
-                      f"{r['target_origin']} | {r['method_origin']} | {r['motive_origin']} | {r['outline_npc_ids']}→{r.get('bundle_npcs')} | "
-                      f"{r['outline_clue_lines']}→{r.get('bundle_clues')} ({r.get('compiler_added_clues')} / {r.get('outline_clues_dropped')}) | "
-                      f"{r.get('facts_from_outline_knowledge')} / {r.get('facts_from_compiler_templates')} |")
-        md += ["", "Outline lines that are not an exact template line (for qualitative review):", ""]
+            md.append(
+                f"| {r['run_id']} | {r['condition']} | {r['outline_lines']} | {r['lines_template_exact']} / {r['lines_template_fields_omitted']} / {r['lines_template_partly_changed']} / {r['lines_novel']} | "
+                f"{r['target_origin']} | {r['method_origin']} | {r['motive_origin']} | {r['outline_npc_ids']}→{r.get('bundle_npcs')} | "
+                f"{r['outline_clue_lines']}→{r.get('bundle_clues')} ({r.get('compiler_added_clues')} / {r.get('outline_clues_dropped')}) | "
+                f"{r.get('facts_from_outline_knowledge')} / {r.get('facts_from_compiler_templates')} |"
+            )
+        md += [
+            "",
+            "Outline lines that are not an exact template line (for qualitative review):",
+            "",
+        ]
         for rid, d in all_details.items():
             for ln, cls in d.get("line_classes", {}).items():
                 if cls != "template exact":
                     md.append(f"- `{rid}` [{cls}]: {ln}")
     staged = [r for r in rows if r["route"] == "staged"]
     if staged:
-        md += ["", "## Staged route (3B)", "",
-               "| run | status | stages with raw output | attempts | retried stages | 'account_' in raw text | culprit raw had secret deed | facts added by Python | clues changed by Python | other differences |",
-               "|---|---|---|---|---|---|---|---|---|---|"]
+        md += [
+            "",
+            "## Staged route (3B)",
+            "",
+            "| run | status | stages with raw output | attempts | retried stages | 'account_' in raw text | culprit raw had secret deed | facts added by Python | clues changed by Python | other differences |",
+            "|---|---|---|---|---|---|---|---|---|---|",
+        ]
         for r in staged:
-            md.append(f"| {r['run_id']} | {r['status']} | {r.get('stages_with_raw_output')} | {r.get('stage_attempts_total')} | {r.get('stages_retried')} | "
-                      f"{r.get('raw_text_contains_account_prefix')} | {r.get('raw_culprit_had_secret_deed')} | {r.get('python_added_facts')} | "
-                      f"{r.get('python_changed_clues')} | {r.get('other_differences')} |")
+            md.append(
+                f"| {r['run_id']} | {r['status']} | {r.get('stages_with_raw_output')} | {r.get('stage_attempts_total')} | {r.get('stages_retried')} | "
+                f"{r.get('raw_text_contains_account_prefix')} | {r.get('raw_culprit_had_secret_deed')} | {r.get('python_added_facts')} | "
+                f"{r.get('python_changed_clues')} | {r.get('other_differences')} |"
+            )
         for rid, d in all_details.items():
-            if d.get("python_added_facts") or d.get("python_changed_clues") or d.get("other_differences"):
+            if (
+                d.get("python_added_facts")
+                or d.get("python_changed_clues")
+                or d.get("other_differences")
+            ):
                 md += ["", f"**{rid}**"]
-                md += [f"- Python added fact `{f['fact_id']}` to {f['npc']} ({f['source']}, secret={f['secret']}): {f['what']}" for f in d.get("python_added_facts", [])]
-                md += [f"- Python changed clue `{c['clue']}`: {c['change']} {c.get('added_links', '')}" for c in d.get("python_changed_clues", [])]
+                md += [
+                    f"- Python added fact `{f['fact_id']}` to {f['npc']} ({f['source']}, secret={f['secret']}): {f['what']}"
+                    for f in d.get("python_added_facts", [])
+                ]
+                md += [
+                    f"- Python changed clue `{c['clue']}`: {c['change']} {c.get('added_links', '')}"
+                    for c in d.get("python_changed_clues", [])
+                ]
                 md += [f"- {x}" for x in d.get("other_differences", [])]
     (out / "provenance.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md))
-    print(f"\nWrote {out / 'provenance.csv'}, {out / 'provenance_details.json'}, {out / 'provenance.md'}")
+    print(
+        f"\nWrote {out / 'provenance.csv'}, {out / 'provenance_details.json'}, {out / 'provenance.md'}"
+    )
     return 0
 
 

@@ -1,0 +1,46 @@
+cff-version: 1.2.0
+message: "If you use Fabula, please cite the Research Square preprint and the archived artifact release."
+type: software
+title: "Fabula: Neurosymbolic Generation of Playable Mystery Games"
+abstract: "Source code, curated case bundles, evaluation records, and reproducible analysis scripts for a two-tier neurosymbolic mystery-generation pipeline: a fine-tuned 1B Llama-3.2 blueprint model with a deterministic symbolic compiler, and a staged 3B Qwen2.5 JSON baseline evaluated on the same validation stack."
+authors:
+  - family-names: Hassan
+    given-names: Hafiz Muhammad
+    email: hafizhassan142003@gmail.com
+    affiliation: "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+  - family-names: Ibrahim
+    given-names: Muhammad
+    affiliation: "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+  - family-names: Shahid
+    given-names: Shanzey
+    affiliation: "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+version: 1.0.0
+date-released: "2026-12-27"
+license: Apache-2.0
+repository-code: "https://github.com/HassanNawaz14/Fabula"
+url: "https://github.com/HassanNawaz14/Fabula"
+keywords:
+  - language models
+  - neurosymbolic AI
+  - procedural content generation
+  - mystery games
+  - QLoRA
+  - edge inference
+preferred-citation:
+  type: article
+  title: "Neural Sketches, Symbolic Proofs: A Two-Tier Neurosymbolic Pipeline for Fast, Solvable AI-Generated Mysteries"
+  authors:
+    - family-names: Hassan
+      given-names: Hafiz Muhammad
+      email: hafizhassan142003@gmail.com
+      affiliation: "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+    - family-names: Ibrahim
+      given-names: Muhammad
+      affiliation: "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+    - family-names: Shahid
+      given-names: Shanzey
+      affiliation: "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+  year: 2026
+  month: 12
+  journal: "Research Square"
+  license: CC-BY-4.0

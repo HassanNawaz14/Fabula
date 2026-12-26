@@ -1,0 +1,410 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\hypersetup{
+  pdftitle={Neural Sketches, Symbolic Proofs: A Two-Tier Neurosymbolic Pipeline for Fast, Solvable AI-Generated Mysteries},
+  pdfauthor={Hafiz Muhammad Hassan, Muhammad Ibrahim, Shanzey Shahid},
+  pdfsubject={Neurosymbolic generation of playable mystery games},
+  pdfkeywords={language models, neurosymbolic AI, procedural content generation, mystery games, QLoRA, edge inference}
+}
+
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{codegray}{HTML}{5B6770}
+
+\lstdefinestyle{dsl}{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codegray!40},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  breaklines=true,
+  xleftmargin=0.5em,
+  xrightmargin=0.5em,
+  aboveskip=0.7em,
+  belowskip=0.7em
+}
+
+\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=2pt,topsep=3pt}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1.2em}
+
+\title{\textbf{Neural Sketches, Symbolic Proofs:\\A Two-Tier Neurosymbolic Pipeline for Fast, Solvable\\AI-Generated Mysteries}}
+
+\author{
+  Hafiz Muhammad Hassan$^{1,*}$ \quad Muhammad Ibrahim$^{1}$ \quad Shanzey Shahid$^{1}$\\[4pt]
+  {\small $^{1}$National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan}\\[2pt]
+  {\small $^{*}$Corresponding author: \texttt{hafizhassan142003@gmail.com}}
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Language models can invent a premise and a cast, but a playable mystery also needs global consistency, clue-grounded fairness, and a deductive path to one culprit. Asking a small model to emit that structure as JSON multiplies output tokens and creates cross-stage contradictions. We present a two-tier neurosymbolic generation pipeline for \textsc{Fabula}, a single-player mystery game. Its fast route fine-tunes a 1B Llama-3.2 model to emit a compact, line-oriented blueprint sketch. A deterministic compiler expands the sketch into a validated bundle---world, ground truth, clues, and per-NPC knowledge---and proves candidate-elimination solvability before publishing it. A staged 3B Qwen2.5 route that serialises the bundle as JSON serves as a baseline. Across 44 fast-route runs on a consumer laptop CPU, 44/44 were schema-valid and solvability-proved; warm generation averaged 9.03\,s (279 output tokens at 31.0 tokens/s, 1.48\,GB peak RSS). The staged route averaged 657.7\,s over two valid runs (5.27 tokens/s, 3.55\,GB) and failed validation once in three cold attempts, a $72.8\times$ latency gap. A four-case rubric scored mystery coherence at 4.25/5 and NPC identity/memory consistency at 4.00/5, but clue relevance at 2.25/5 and prose at 2.75/5. A provenance audit shows that the 1B sketches remain template-adjacent: the compiler supplies structural bookkeeping and fairness guarantees, not narrative specificity. Code, 17 validated cases, and evaluation records are released for replication.
+\end{abstract}
+
+\noindent\textbf{Keywords:} language models; neurosymbolic AI; procedural content generation; mystery games; QLoRA; edge inference.
+
+\section{Introduction}
+
+A ten-minute detective game has a demanding content contract. The world must be small enough to explore yet consistent enough to reason about; every clue must be reachable; every innocent suspect must have a clue-backed reason to be ruled out; and exactly one culprit must remain. The player should be able to finish the case without a human game master, which means the case itself must carry its own fairness conditions.
+
+Large language models are attractive authors for such content. They can produce settings, motives, and social texture cheaply, and generative agents have shown that model-driven characters can sustain believable interactions in a simulated town \cite{park2023generative}. For a deduction game, however, narrative fluency is not enough. A case that reads well but contains no deductive route to its solution is unplayable. A case that contradicts itself across two files fails at the point where the player tries to reason.
+
+There is also a practical constraint: generation happens before play. In our first implementation, a 3B model produced the bundle in sequential JSON passes and took minutes on a laptop CPU. Most of its output was punctuation, keys, and repeated identifiers. The model was acting as a database serialiser, and paying autoregressive cost for every brace. A playable mystery generator should spend its token budget on \emph{story}, not syntax.
+
+This paper describes \textsc{Fabula}, a two-tier neurosymbolic pipeline built around that division of labour. A small fine-tuned model writes a dense sketch of the mystery: premise, cast, crime, timeline, clues, and optional knowledge lines. A deterministic Python compiler parses the sketch, constructs the full bundle, derives per-NPC knowledge, proves solvability, and publishes the result atomically. A second, earlier route serialises the complete bundle as staged JSON and serves as a baseline. Both routes terminate in the same schema validators, so their validity and latency can be compared directly.
+
+Our contributions are:
+\begin{itemize}
+  \item \textbf{A compact blueprint contract and symbolic compiler.} A 1B model emits a line-oriented sketch rather than the complete game data structure; an 823-line compiler expands it into a validated bundle without changing who committed the crime.
+  \item \textbf{A machine-checked fairness condition.} Before publication, the compiler checks that the only culprit-owned secret deed reachable through clues belongs to the culprit, and that every innocent has a clue-reachable alibi. The condition is conservative but catches the central failure of generated mysteries.
+  \item \textbf{An architectural knowledge boundary.} Each NPC's conversation prompt can contain only that NPC's identity, memory, and chat history. The ground-truth file is never part of the prompt-assembly data path; tests plant canary strings to assert the boundary.
+  \item \textbf{An evidence-backed, provenance-aware comparison.} We fine-tune, quantise, and evaluate both routes on the same machine, report validity separately from latency and narrative quality, and audit which bundle content came from the model versus the compiler.
+  \item \textbf{Released artifacts and cases.} The code, model manifest, evaluation records, and 17 validated ready-to-play cases are publicly released under open licences.
+\end{itemize}
+We evaluate generation, not live conversation. The conversation layer is described as part of the architecture, but the results concern the pre-play generation pipeline and the properties of the resulting bundles.
+
+\section{Related Work}
+
+\paragraph{Generative agents and game content.}
+\emph{Generative Agents} showed that memory streams, reflection, and planning can produce believable social behaviour in a small simulated world \cite{park2023generative}. ReAct interleaved reasoning and acting \cite{yao2023react}, and Voyager used language models for open-ended exploration and skill acquisition in Minecraft \cite{wang2023voyager}. Earlier quest-generation work already combined neural generation with symbolic game state \cite{ammanabrolu2020quest}. \textsc{Fabula} borrows the ``town of agents'' setting but changes the product priority: the mystery is the artifact, and the characters are NPCs whose knowledge must stay bounded and inferable. That calls for a deterministic engine rather than emergent agent planning.
+
+\paragraph{Neurosymbolic AI and constrained generation.}
+Neurosymbolic systems combine learned generation with symbolic verification \cite{garcez2023neurosymbolic,kautz2022third}. Constrained decoding is one lightweight form of the idea: a grammar masks the vocabulary so the model can emit only syntactically admissible output \cite{willard2023guided}. Our staged route uses JSON-schema constrained decoding, but the fast route makes a stronger architectural bet. It does not ask the model to emit the complete data structure at all. The model emits a low-syntax sketch, and a compiler performs serialisation, cross-file bookkeeping, and proof. The trade-off is explicit: the compiler can guarantee form, but it cannot make a generic sketch narratively specific.
+
+\paragraph{Fair-play mystery design.}
+Classical detective fiction proposed fairness rules: the culprit should appear early, clues should be available to the reader, and the solution should not depend on withheld information \cite{knox1929decalogue,vandine1928rules}. We operationalise a narrow, machine-checkable fragment of fairness. Clues carry implication lists naming the facts they support; the compiler computes which NPCs own clue-reachable facts; and the candidate set must collapse to exactly one culprit. This is not a literary theory of a good mystery, but it is a useful necessary condition and separates a solvable case from a merely schema-valid one.
+
+\paragraph{Efficient adaptation and edge inference.}
+QLoRA makes it practical to fine-tune multi-billion-parameter models on a single consumer GPU \cite{dettmers2023qlora}, while LoRA keeps the trainable adapters small \cite{hu2022lora}. We fine-tune on Kaggle Tesla T4 GPUs with Unsloth \cite{unsloth}, export the merged models to GGUF, and run inference with \texttt{llama.cpp} \cite{llamacpp} on CPU. The students are Llama-3.2-1B-Instruct \cite{llama3herd} and Qwen2.5-3B-Instruct \cite{qwen2025}. The 1B model is small enough to load in about a second and generate a sketch in seconds, while the 3B model spends more memory and tokens on staged JSON. All reported delays are end-to-end wall-clock times, not isolated kernel measurements.
+
+\section{System Overview and Bundle Contract}
+\label{sec:system}
+
+\textsc{Fabula} separates \emph{generation}, which happens before play and may be expensive, from \emph{play}, which is deterministic and independent of the generator. This split makes a generated case a first-class artifact: the same directory can be played offline, archived, shared, or used as evaluation data. Figure~\ref{fig:architecture} shows the two phases.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/system_architecture.png}
+  \caption{The two-phase architecture. Generation (Phase~1) compiles and validates a case before play. The headless engine (Phase~2) owns simulation, perception, the journal, and the accusation; conversation is the only optional neural component.}
+  \label{fig:architecture}
+\end{figure}
+
+\paragraph{The Body.}
+The play engine is a pure-Python core with no UI imports. A session owns a clock, a loaded bundle, a clue index, a journal, an accusation service, and per-NPC conversation records. NPCs follow short schedules expressed as waypoints; movement between waypoints uses Dijkstra's algorithm on the town graph with deterministic tie-breaking. Perception is proximity-based, and the ten-minute timer advances during the map and dialogue views but pauses outside them. Because the core is headless, the same bundle can be driven by tests, a desktop client, or an evaluation harness.
+
+\paragraph{The Voice.}
+Conversation is handled by a provider abstraction supporting two live APIs (Gemini and xAI) when a key is configured, with a deterministic authored scripted responder when no key is available. A reply includes text, a mood label, and optional revealed-clue identifiers. Providers are given only the speaking NPC's identity, memory, and recent dialogue. The ground-truth file is not an argument to the prompt assembler and is not filtered out of a shared template; the conversation service has no code path that can reach it. Automated tests plant canary strings in the truth and other-NPC memories and verify that neither enters an outbound prompt. Figure~\ref{fig:firewall} summarises the knowledge boundary.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/town_knowledge_diffusion.png}
+  \caption{Knowledge isolation. Innocent NPCs know what they did or observed; the culprit also holds the true account, marked secret and disclosed only as a lie. At runtime only the speaking NPC's own files enter the prompt path; \texttt{truth.json} stays in the engine.}
+  \label{fig:firewall}
+\end{figure}
+
+\paragraph{Bundle contract.}
+A generated case is a directory with a fixed schema:
+\begin{quote}\small\ttfamily
+world.json \quad \textnormal{(locations, NPC roster, schedules, accusation options)}\\
+truth.json \quad \textnormal{(engine-only: culprit, method, motive, timeline)}\\
+clues.json \quad \textnormal{(discovery method, location, implications, requirements)}\\
+npcs/\textless id\textgreater/identity.json \quad \textnormal{(name, role, traits, backstory, voice)}\\
+npcs/\textless id\textgreater/memory.json \quad \textnormal{(owned facts and disclosure policies)}
+\end{quote}
+Pydantic models \cite{pydantic} parse each file. Cross-file validation then checks that references resolve, the location graph is connected, every NPC has a schedule, the culprit appears in the cast, clues point at known facts and locations, and the solvability condition in Section~\ref{sec:solvability} holds. A bundle that fails any gate is never published. Publication writes to a temporary sibling directory and renames it into place only after validation and proof succeed.
+
+\section{The Compact Blueprint Route}
+
+The fast route replaces the full output contract with a much smaller sketch. The model writes a case header, a one-line premise, a cast list, a crime line naming motive, method, scene, and minute, a short timeline, clue lines, and optional knowledge lines. Identifiers are short but human-readable; the compiler normalises them. Figure~\ref{fig:dsl} gives the shape of the DSL rather than an actual model sample.
+
+\begin{figure}[htbp]
+\begin{lstlisting}[style=dsl]
+[CASE:theft|cozy|normal|seed_101]
+PREMISE: A silver locket vanishes from the Old Library during the evening reading.
+CAST: victim:librarian | culprit:butler | suspects:maid,gardener,nephew
+CRIME: motive:gambling_debt | method:skeleton_key | scene:loc_library | minute:5
+TIMELINE:
+- 2 | butler | loc_cafe | retrieves a duplicate brass key
+- 5 | butler | loc_library | opens the display case and takes the locket
+- 7 | nephew | loc_park | sees the butler walking away quickly
+CLUES:
+- brass_shaving | loc_library | physical | links:butler | proves:method
+- debt_ledger | loc_cafe | document | links:butler | proves:motive
+KNOWLEDGE:
+- maid | sees:butler_near_cabinet | alibi:in_market_at_minute_5
+\end{lstlisting}
+\caption{Illustrative blueprint sketch. The compiler accepts variation in labels, spacing, and optional lines. In measured 1B outputs the sketch is shorter and more repetitive than this hand-written example.}
+\label{fig:dsl}
+\end{figure}
+
+\paragraph{Compilation.}
+The compiler proceeds in nine steps: (1) parse header, premise, cast, crime, timeline, clues, and knowledge lines into an internal object; (2) normalise identifiers and clamp minutes to the ten-minute play window; (3) build locations, the connected map, the NPC roster, and schedule waypoints; (4) construct the ground truth from the model's stated culprit, motive, method, scene, and minute; (5) turn clue lines into clue records with locations, discovery modes, implication lists, and requirements; (6) derive per-NPC facts from the timeline with provenance (innocents know what they did or directly observed; the culprit also receives the true account as a secret fact and a cover story); (7) fill structural gaps---such as a missing required clue type, accusation option, or schedule entry---from the model's own cast and timeline; (8) check solvability; and (9) publish atomically after schema and cross-file validation.
+
+The semantic guard is the important part. If the sketch says the butler is the culprit, the compiler makes the butler the culprit. It may supply an alibi claim or a schedule waypoint if one is structurally missing, but it never reassigns the culprit or rewrites the stated motive and method. This preserves the model's semantic choices while removing syntax and bookkeeping from its output. Section~\ref{sec:provenance} shows the limitation of this guarantee: preserving a model's choices does not imply that those choices are rich or original.
+
+\subsection{Solvability as Candidate Elimination}
+\label{sec:solvability}
+
+Let $F$ be the set of facts, $C$ the clue set, $\mathrm{implies}(c)\subseteq F$ the facts supported by clue $c$, and $\mathrm{owner}(f)$ the NPC who owns fact $f$. Write $f.\mathit{source}=\mathrm{did}$ when a fact describes an action performed by its owner, and $f.\mathit{secret}=\mathrm{true}$ when the fact is marked secret. The compiler checks
+\begin{align}
+  \left\{\mathrm{owner}(f) \;\middle|\; f\in\bigcup_{c\in C}\mathrm{implies}(c),\;
+  f.\mathit{source}=\mathrm{did},\; f.\mathit{secret}=\mathrm{true}\right\} &= \{\mathrm{culprit}\}, \label{eq:unique}\\
+  \forall i\in \mathit{innocents}:\quad \exists c\in C,\; f\in\mathrm{implies}(c) \;&:\; f=\mathrm{alibi}_i. \label{eq:alibi}
+\end{align}
+Equation~\eqref{eq:unique} requires that the only person who owns a clue-reachable secret deed is the culprit. Equation~\eqref{eq:alibi} requires that every innocent has a clue-reachable alibi fact. Together they ensure that an attentive player who finds the relevant clues can rule out every innocent and identify the culprit. The proof does not claim that the clues are vivid or that a human will find the inference easy; it checks reachability and uniqueness. The evaluation in Section~\ref{sec:eval} reports formal validity and solvability separately from human-rated clue quality.
+
+\section{Staged Baseline and Model Training}
+\label{sec:training}
+
+\paragraph{Synthetic skeleton corpus.}
+Training starts from structured skeletons rather than finished prose. A Python generator produced 300 skeletons, 100 each of theft, disappearance, and murder, with balanced tones (102 cozy, 99 dark, 99 neutral). Each skeleton fixes the scenario type, tone, difficulty, cast size, location graph, clue count, and disclosure facts, and enforces invariants before acceptance: every location is reachable, every NPC has a schedule, every secret has an owner, and every scenario has one culprit. The corpus records zero rejected and zero duplicate scenarios. Splits are assigned by seed rather than by row, so paraphrases of the same underlying configuration do not cross train and test boundaries.
+
+\paragraph{Teacher expansion.}
+A Qwen2.5-7B-Instruct teacher (FP16 on dual Tesla T4 GPUs) expanded the 300 skeletons into complete stage-JSON cases. The teacher is used only to produce supervised data; it is not part of either generation route. Its outputs were filtered by the same validators used by the runtime, yielding 2,558 supervised pairs split into 2,048 training, 256 validation, and 254 test examples. A valid-looking teacher output that failed a structural check was rejected rather than labelled as a target.
+
+\paragraph{Staged 3B baseline.}
+The staged route fine-tunes Qwen2.5-3B-Instruct in four-bit precision with Unsloth. LoRA adapters are applied to attention and MLP projections (rank 16, $\alpha=16$, no dropout). Training uses sequence length 2,560, response-only loss masking, two epochs, learning rate $2\times10^{-4}$ with a cosine schedule, 15 warm-up steps, an effective batch size of eight (two per device times four accumulation steps), and \texttt{adamw\_8bit} with weight decay 0.01. The run completed 512 steps in about 2 hours 45 minutes on one T4. At inference, the model generates the bundle in nine JSON stages (world, cast, truth/clues, and one identity/memory stage per NPC), with a schema-derived grammar and validation checks at each stage.
+
+\paragraph{1B blueprint student.}
+The 1B student never sees the staged JSON or the teacher's output. It is trained on blueprint sketches from a deterministic Python generator, each checked by the compiler. We generated 1,500 sketches with disjoint seeds and split them 1,200/150/150 into train, validation, and test. This is synthetic distillation from the seed generator, not teacher-output distillation. Llama-3.2-1B-Instruct is loaded in four-bit precision with the same rank-16 LoRA configuration, sequence length 1,024, response-only masking, two epochs, learning rate $2\times10^{-4}$, cosine scheduling, 20 warm-up steps, and effective batch size eight (four per device times two accumulation steps). Training took roughly 35 minutes on one T4, with 11.27 million trainable parameters (0.90\% of the model), 300 optimizer steps, and a final training loss of 0.028. Table~\ref{tab:training} summarises the data and training stages.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Training and data stages. The two students use different output contracts: staged JSON for the 3B baseline and compact DSL for the 1B fast route.}
+  \label{tab:training}
+  \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.0cm}@{}}
+    \toprule
+    \textbf{Stage} & \textbf{Model} & \textbf{Key settings} & \textbf{Output} \\
+    \midrule
+    Teacher expansion & Qwen2.5-7B-Instruct (FP16) & Batch 8, 300 skeletons, validator-filtered & 2,558 SFT pairs \\
+    3B staged SFT & Qwen2.5-3B-Instruct (4-bit) & Seq.\ 2,560; $r=16$, $\alpha=16$; 2 epochs; 512 steps; lr $2\text{e-}4$ & Q4\_K\_M, 1.93\,GB \\
+    1B blueprint data & Deterministic DSL generator & 1,500 seeds; compiler-verified; 1,200/150/150 split & DSL training triples \\
+    1B blueprint SFT & Llama-3.2-1B-Instruct (4-bit) & Seq.\ 1,024; $r=16$, $\alpha=16$; 2 epochs; 300 steps; lr $2\text{e-}4$ & Q4\_K\_M GGUF \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Export and provenance.}
+Both students are exported to GGUF and quantised to Q4\_K\_M. The model files are intentionally excluded from Git; the repository records filename, base model, quantisation, licence, and SHA-256 for each (Qwen2.5-3B: \texttt{7edcce...67dc}; Llama-3.2-1B: \texttt{f93e2c...181b}). The runtime checks the hash and fails hard on a mismatch. This matters for reproducibility: an evaluation that does not identify the exact weights is an anecdote rather than a measurement.
+
+\section{Evaluation}
+\label{sec:eval}
+
+\subsection{Protocol and Measurement Matrix}
+
+Runs were recorded at commit \texttt{852e104} on an Intel Alder Lake-class CPU (Family 6, Model 154, Stepping 4) with 10 physical and 12 logical cores, 31.69\,GB RAM, 11 threads, and temperature 0.6. Both model hashes matched the manifest. The protocol comprised five cold fast runs, thirty warm fast runs, nine fast-repeat runs across three seeds, three staged cold runs (two valid, one failure), and one staged repeat. The warm fast and fast-repeat conditions each began with a discarded warm-up record; cold and staged conditions did not. The fast route therefore contributed 44 included runs (5 cold, 30 warm, 9 repeats); the staged route contributed four records (two valid cold, one failed cold, one valid repeat). Table~\ref{tab:matrix} gives the measurement matrix.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Measurement matrix. The staged cold mean is computed over the two valid runs; the single staged repeat is a case study, not an estimate.}
+  \label{tab:matrix}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    \textbf{Route / condition} & \textbf{Records} & \textbf{Valid} & \textbf{Mean e2e (s)} & \textbf{Peak RSS (MB)} \\
+    \midrule
+    Fast 1B, cold & 5 & 5 & 9.803 & 1472.1 \\
+    Fast 1B, warm & 30 & 30 & 9.032 & 1482.1 \\
+    Fast 1B, repeats (3 seeds) & 9 & 9 & 8.976 & 1478.7 \\
+    Staged 3B, cold & 3 & 2 & 657.662 & 3545.9 \\
+    Staged 3B, repeat & 1 & 1 & 1363.304 & 3547.0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Validity and Solvability}
+
+All 44 included fast runs produced a substantive blueprint (header, premise, cast, crime, at least one timeline entry, and at least one clue), parsed into the schema, passed the validator with zero issues, reached a culprit-owned deed through the clue chain, and passed the compiler's solvability proof. That is 44/44 on every gate, with no fallback to the synthetic blueprint library. The staged route succeeded twice and failed once; the failure occurred after 628.0\,s of inference and produced a bundle that did not pass final validation and was not published. This is a small staged sample, but the direction is consistent with the design: free-form JSON generation across nine stages creates more opportunities for cross-stage inconsistency, and the validator can only catch the result after the latency has been paid.
+
+\subsection{Latency, Memory, and Token Economics}
+
+Warm fast generation averaged 9.03\,s end-to-end (median 9.01\,s, SD 0.60\,s), including 9.01\,s of inference and 25\,ms of parsing, validation, compilation, and publication. Output averaged 279 tokens at 31.0 tokens/s. Cold runs added about one second of model load (mean 1.05\,s) and averaged 9.80\,s. Peak RSS was 1.48\,GB. In contrast, staged generation averaged 657.7\,s for the two valid cold runs (623.2\,s and 692.2\,s) at 5.27 tokens/s and 3.55\,GB peak RSS. The single staged repeat took 1,363.3\,s at 2.69 tokens/s. The ratio of the staged valid-cold mean to the fast warm mean is $657.662/9.032=72.8\times$; the memory ratio is $3545.9/1482.1=2.39\times$. Figure~\ref{fig:latency} displays the distributions and makes the comparison condition-specific: the fast route's warm runs cluster near nine seconds, while the staged runs are two orders of magnitude slower.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/latency_by_condition.png}
+  \caption{Measured end-to-end generation latency by route and condition (log scale). Dots are individual runs; horizontal bars mark means. Warm-up records are excluded, and the staged repeat is shown separately from the two valid cold runs.}
+  \label{fig:latency}
+\end{figure}
+
+The latency gap has two multiplicative sources. Staged cases output 3,245--3,656 tokens per valid run, versus 243--299 tokens for fast sketches: roughly twelve times fewer output tokens. The 1B model also generates them at roughly six times the token rate of the 3B model on this CPU, because it streams fewer weights and does not pay a large grammar mask per step. The product of these factors is the measured ratio. Neither factor is a GPU effect; both follow from moving serialisation and bookkeeping out of the neural model.
+
+\subsection{What the Compiler Contributed}
+\label{sec:provenance}
+
+A valid and solvable bundle does not by itself show how much of the mystery came from the model. We therefore compared each 1B sketch with the compiled bundle and its template inventory, matching sketch lines to normalised template outlines. Across the 44 included runs, \emph{no} sketch line was novel relative to the template inventory: 6--9 lines per run matched a template exactly, 4--6 omitted fields, and 0--5 were partly changed. The model's target field was verbatim from the template vocabulary in 44/44 runs, motive in 40/44, and method in 20/44 (19 verbatim template vocabulary, one model extension, 24 outside the vocabulary).
+
+The compiler added four clues per run (176 total) to reach the six-clue bundle, dropped or replaced 95 sketch clue lines, and added two timeline entries per run (88 total), while adding no NPCs. More importantly for epistemic structure, the compiler supplied 13 facts per run from templates (572 total), whereas the sketches contributed only 44 facts in total from knowledge lines---one per run on average, with 24/44 runs contributing none. In short, the 1B model exercised meaningful choice in the premise, cast, and some crime details, but the knowledge graph and much of the clue structure were scaffolded by the compiler. This is consistent with the architecture and is the main caveat on claims about model creativity.
+
+\subsection{Diversity and Repeatability}
+
+Across the 31 distinct seeds used by the fast route, all 31 resulting bundles were distinct, with five distinct titles and fifteen distinct culprit names. Same-seed repetition at temperature 0.6 was mostly but not perfectly stable: four of five seeds produced two distinct bundles across repetitions. A case is therefore reproducible when its seed, model hash, and settings are recorded, but it is not bit-identical across every rerun. The evaluation records all three, and the released cases are curated outputs rather than deterministic functions of their names.
+
+\subsection{Narrative Quality}
+
+Four generated cases were scored by one human rater on six dimensions from 1 to 5: logical consistency, mystery coherence, clue relevance, NPC identity/memory consistency, human solvability, and narrative quality. Table~\ref{tab:rubric} reports the scores; two raw entries carry rater notes and should be treated as provisional. The sample is deliberately small and diagnostic, not a benchmark.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Qualitative rubric scores (1--5) on four generated cases. Means are shown in bold. Coherence and memory isolation are the strengths; clue relevance and surface prose are the weak points.}
+  \label{tab:rubric}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Case} & \textbf{Logic} & \textbf{Coherence} & \textbf{Clues} & \textbf{Memory} & \textbf{Solvable} & \textbf{Prose} \\
+    \midrule
+    case\_124 & 2 & 5 & 3 & 5 & 4 & 2 \\
+    case\_249 & 2 & 4 & 2 & 2 & 2 & 2 \\
+    case\_339 & 2 & 5 & 3 & 5 & 5 & 4 \\
+    case\_979 & 3 & 3 & 1 & 4 & 1 & 3 \\
+    \midrule
+    \textbf{Mean} & \textbf{2.25} & \textbf{4.25} & \textbf{2.25} & \textbf{4.00} & \textbf{3.00} & \textbf{2.75} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The pattern is informative. Characters stay coherent, memories do not leak across NPCs, and the solution is usually reachable, but surface specificity is weak. Clues such as ``a physical trace: theft trace'' are formally linked to a culprit fact yet give the player little to reason with. Internal identifiers (\texttt{loc\_library}, \texttt{npc\_baker}) occasionally leak into player-facing text, and titles or intros can disagree with the hidden truth about the stolen item. These are not failures of the compiler's guarantees; they are gaps in the sketch vocabulary, prompt, and post-processing.
+
+\subsection{Threats to Validity}
+
+The staged sample is small (two valid cold runs and one repeat), so its mean is a case study rather than a population estimate. All measurements come from one machine; absolute latencies are not portable, although the $72.8\times$ gap is driven by token count and model size and should be robust in direction. The rubric has four cases, one rater, and two provisional entries. Live-provider conversation, API latency, and disclosure adherence were not evaluated here; the scripted fallback is deterministic and excluded from provider metrics by design. Finally, the provenance audit shows that the 1B model's sketches are close to training templates, so the evaluation supports claims about structural validity, solvability, and efficiency more strongly than claims about originality.
+
+\section{Discussion and Limitations}
+
+The central trade-off is fidelity versus reliability. A compiler that fills structural gaps can turn a weak sketch into a valid, solvable case, but it cannot make the case interesting. The blueprint route achieves near-perfect validity and solvability, yet its clues are generic and its compiled world often reads as a template. The staged route is more expressive in principle, but its global consistency is fragile and its latency is two orders of magnitude worse. The practical conclusion is not that one route should replace the other everywhere. It is that the blueprint route is the right production path for a ten-minute game, while the staged route survives as a comparison and a source of richer teacher data.
+
+The evaluation also clarifies where effort should go next. Richer DSL fields for clue prose, location descriptions, and cover stories could increase expressiveness without returning to full JSON serialisation. A post-processing pass can replace internal identifiers with display names and reject title/item mismatches. A larger multi-rater study is needed before making claims about average narrative quality. For conversation, the next phase should run secret-keeping, false-confession, persona, and disclosure probes against live providers, with the scripted baseline reported separately.
+
+\paragraph{Limitations.}
+The main limitations are: (i) clue specificity and surface prose remain weak; (ii) the qualitative sample is four cases with one rater; (iii) live conversation was not evaluated, so the spoiler-firewall guarantee is verified at the code/data-flow level but not tested against provider failure modes; (iv) the staged baseline is too slow for production and rests on a small sample; and (v) the 1B sketches are template-adjacent, so the compiler is responsible for more of the epistemic structure than a first reading of the model's role might suggest.
+
+\section{Conclusion}
+
+\textsc{Fabula} treats a generated mystery as a contract rather than a prompt. A small fine-tuned model writes a compact sketch of who did what, why, and how; a deterministic compiler builds the world, derives per-NPC knowledge, proves candidate-elimination solvability, and publishes only after validation. On a laptop CPU, the fast route produced valid, solvable cases in about nine seconds warm, compared with roughly eleven minutes for the staged 3B baseline. The cost is narrative specificity: the compiler guarantees that a solution exists and can be reached, not that the clues are memorable.
+
+The broader lesson is that generative game content benefits from an explicit boundary between what the model imagines and what the engine can prove. That boundary makes generation fast, testable, and safe to publish, and it makes the next iteration tractable: improve the sketch vocabulary and the compiler will carry the improvement into the game.
+
+\section*{Data and Code Availability}
+The source code, 17 curated case bundles, model manifest, evaluation harness, run records, and provenance analysis are publicly available at \url{https://github.com/HassanNawaz14/Fabula}. The synthetic skeleton corpus is regenerated deterministically by \texttt{python data/scripts/collect.py} and included in the Zenodo release accompanying this paper. The repository documents the commands needed to reproduce the reported summaries and charts. Model weights are not stored in version control; their identities and hashes are recorded in \texttt{models/model\_manifest.json}. The code is released under Apache-2.0; this paper, the synthetic data, and the evaluation records are released under CC BY 4.0. The fine-tuned Qwen2.5-3B model is distributed under Apache-2.0, and the fine-tuned Llama-3.2-1B model is subject to the Llama 3.2 Community License.
+
+\section*{Declarations}
+\textbf{Funding.} This project received no external funding.
+
+\textbf{Competing interests.} The authors declare no competing interests.
+
+\textbf{Ethics.} The study uses synthetic data and no human-subject data. The qualitative rubric was a small internal diagnostic; no personal data are reported.
+
+\textbf{Author contributions.} All three authors contributed to design, implementation, evaluation, and manuscript preparation.
+
+\textbf{Use of generative AI.} Generative AI tools were used to assist with drafting, editing, and formatting. The authors reviewed the technical content, code references, and reported results and take responsibility for the work.
+
+\begin{thebibliography}{99}
+\small
+
+\bibitem{park2023generative}
+J.~S. Park, J.~C. O'Brien, C.~J. Cai, M.~R. Morris, P.~Liang, and M.~S. Bernstein.
+\newblock Generative agents: Interactive simulacra of human behavior.
+\newblock In \emph{Proceedings of the 36th Annual ACM Symposium on User Interface Software and Technology (UIST)}, 2023.
+
+\bibitem{yao2023react}
+S.~Yao, J.~Zhao, D.~Yu, N.~Du, I.~Shafran, K.~Narasimhan, and Y.~Cao.
+\newblock ReAct: Synergizing reasoning and acting in language models.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2023.
+
+\bibitem{wang2023voyager}
+G.~Wang, Y.~Xie, Y.~Jiang, A.~Mandlekar, C.~Xiao, Y.~Zhu, L.~Fan, and A.~Anandkumar.
+\newblock Voyager: An open-ended embodied agent with large language models.
+\newblock \emph{Transactions on Machine Learning Research}, 2024. arXiv:2305.16291.
+
+\bibitem{ammanabrolu2020quest}
+P.~Ammanabrolu and M.~O. Riedl.
+\newblock Toward automated quest generation in text-adventure games.
+\newblock In \emph{Proceedings of the 16th Conference on Computational Intelligence and Games (CIG)}, 2020.
+
+\bibitem{garcez2023neurosymbolic}
+A.~d'Avila Garcez and L.~C. Lamb.
+\newblock Neurosymbolic AI: The 3rd wave.
+\newblock \emph{Artificial Intelligence Review}, 56:12387--12406, 2023.
+
+\bibitem{kautz2022third}
+H.~Kautz.
+\newblock The third AI summer.
+\newblock \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, 36(9):12312--12320, 2022.
+
+\bibitem{willard2023guided}
+B.~T. Willard and R.~Louf.
+\newblock Efficient guided generation for large language models.
+\newblock arXiv:2307.09702, 2023.
+
+\bibitem{knox1929decalogue}
+R.~A. Knox.
+\newblock A detective story decalogue.
+\newblock In \emph{The Bookman Anthology}, 1929.
+
+\bibitem{vandine1928rules}
+S.~S. Van~Dine.
+\newblock Twenty rules for writing detective stories.
+\newblock \emph{The American Magazine}, 1928.
+
+\bibitem{hu2022lora}
+E.~J. Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang, L.~Wang, and W.~Chen.
+\newblock LoRA: Low-rank adaptation of large language models.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2022.
+
+\bibitem{dettmers2023qlora}
+T.~Dettmers, A.~Pagnoni, A.~Holtzman, and L.~Zettlemoyer.
+\newblock QLoRA: Efficient finetuning of quantized LLMs.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2023.
+
+\bibitem{llama3herd}
+Llama Team, AI@Meta.
+\newblock The Llama 3 herd of models.
+\newblock arXiv:2407.21783, 2024.
+
+\bibitem{qwen2025}
+Qwen Team.
+\newblock Qwen2.5 technical report.
+\newblock arXiv:2412.15115, 2024.
+
+\bibitem{unsloth}
+Unsloth AI.
+\newblock Unsloth: Fast, memory-efficient fine-tuning of large language models.
+\newblock Software documentation, 2024--2026. \url{https://github.com/unslothai/unsloth}.
+
+\bibitem{llamacpp}
+G.~Gerganov et al.
+\newblock \texttt{llama.cpp}: LLM inference in C/C++.
+\newblock Software, 2023--2026. \url{https://github.com/ggml-org/llama.cpp}.
+
+\bibitem{pydantic}
+Pydantic Services Inc.
+\newblock Pydantic: Data validation using Python type hints.
+\newblock Software documentation. \url{https://docs.pydantic.dev}.
+
+\end{thebibliography}
+
+\end{document}

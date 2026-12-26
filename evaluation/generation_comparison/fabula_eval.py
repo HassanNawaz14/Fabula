@@ -45,7 +45,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -115,7 +115,7 @@ PLAN: dict[str, dict[str, Any]] = {
 
 # ============================================================================ utils
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def sha256_file(path: Path) -> str:
@@ -240,7 +240,8 @@ def capture_environment(repo: Path, models: dict[str, Path]) -> dict[str, Any]:
         "processor": platform.processor(),
         "cpu_logical": os.cpu_count(),
         "packages": {
-            p: version(p) for p in ("fabula", "llama-cpp-python", "llama_cpp_python", "pydantic", "psutil")
+            p: version(p)
+            for p in ("fabula", "llama-cpp-python", "llama_cpp_python", "pydantic", "psutil")
         },
         "fixed_settings": FIXED_SETTINGS,
         "fabula_env_vars": {k: v for k, v in os.environ.items() if k.startswith("FABULA_")},
@@ -320,10 +321,19 @@ class ObservedRunner:
             t = time.perf_counter()
             self.inner._ensure_backend()
             self.load_s += time.perf_counter() - t
-            append_jsonl(self.events, {"event": "model_loaded", "run_id": self.run_id,
-                                       "load_s": round(self.load_s, 3), "at": now_iso()})
+            append_jsonl(
+                self.events,
+                {
+                    "event": "model_loaded",
+                    "run_id": self.run_id,
+                    "load_s": round(self.load_s, 3),
+                    "at": now_iso(),
+                },
+            )
 
-    def _record(self, stage: str, npc_id: str | None, elapsed: float, text: str | None, error: str | None) -> None:
+    def _record(
+        self, stage: str, npc_id: str | None, elapsed: float, text: str | None, error: str | None
+    ) -> None:
         self.calls += 1
         stats = getattr(self.inner, "last_stats", {}) or {}
         pt, ot = stats.get("prompt_tokens"), stats.get("output_tokens")
@@ -334,7 +344,10 @@ class ObservedRunner:
             self.output_tokens += ot or 0
         raw_file = None
         if text is not None:
-            raw_file = self.run_dir / f"call{self.calls:02d}_{stage.replace('->', '_to_').replace('+', '_')}{'_' + npc_id if npc_id else ''}.txt"
+            raw_file = (
+                self.run_dir
+                / f"call{self.calls:02d}_{stage.replace('->', '_to_').replace('+', '_')}{'_' + npc_id if npc_id else ''}.txt"
+            )
             raw_file.write_text(text, encoding="utf-8")
             self.raw_texts.append(text)
         append_jsonl(
@@ -363,7 +376,13 @@ class ObservedRunner:
         except Exception as exc:
             elapsed = time.perf_counter() - t
             self.infer_s += elapsed
-            self._record(stage, getattr(stage_input, "npc_id", None), elapsed, None, f"{type(exc).__name__}: {exc}")
+            self._record(
+                stage,
+                getattr(stage_input, "npc_id", None),
+                elapsed,
+                None,
+                f"{type(exc).__name__}: {exc}",
+            )
             raise
         elapsed = time.perf_counter() - t
         self.infer_s += elapsed
@@ -375,7 +394,9 @@ class ObservedRunner:
         self._maybe_load()
         t = time.perf_counter()
         try:
-            text = self.inner.generate_blueprint(mystery_type=mystery_type, tone=tone, difficulty=difficulty, seed=seed)
+            text = self.inner.generate_blueprint(
+                mystery_type=mystery_type, tone=tone, difficulty=difficulty, seed=seed
+            )
         except Exception as exc:
             elapsed = time.perf_counter() - t
             self.infer_s += elapsed
@@ -408,6 +429,15 @@ class _FakeBackend:
 
     def close(self) -> None:
         pass
+
+
+def _pump_stream(stream: Any, log_file: Any) -> None:
+    if stream is None:
+        return
+    for line in stream:
+        log_file.write(line)
+        log_file.flush()
+        print("   " + line, end="", flush=True)
 
 
 def child_main(spec_path: Path) -> int:
@@ -453,13 +483,19 @@ def child_main(spec_path: Path) -> int:
     runs += [("main", s) for s in spec["seeds"]]
     exit_code = 0
     for index, (kind, seed) in enumerate(runs):
-        run_id = f"{spec['step']}__g{spec['group_index']}__{index:02d}_s{seed}" + ("_warmup" if kind == "warmup" else "")
+        run_id = f"{spec['step']}__g{spec['group_index']}__{index:02d}_s{seed}" + (
+            "_warmup" if kind == "warmup" else ""
+        )
         run_dir = group_dir / run_id
         run_dir.mkdir(parents=True, exist_ok=True)
         if fake and route == "staged":
             resolved = resolve_mystery_type(settings.mystery_type, seed)
             observed = ObservedRunner(
-                MockModelRunner(generate_skeleton(resolved, seed, tone=settings.tone, difficulty=settings.difficulty)),
+                MockModelRunner(
+                    generate_skeleton(
+                        resolved, seed, tone=settings.tone, difficulty=settings.difficulty
+                    )
+                ),
                 group_dir,
                 events,
             )
@@ -468,7 +504,9 @@ def child_main(spec_path: Path) -> int:
         condition = "warmup" if kind == "warmup" else ("cold" if index == 0 else "warm")
         observed.reset(run_id)
         observed.run_dir = run_dir
-        append_jsonl(events, {"event": "run_started", "run_id": run_id, "seed": seed, "at": now_iso()})
+        append_jsonl(
+            events, {"event": "run_started", "run_id": run_id, "seed": seed, "at": now_iso()}
+        )
         rss_before = ram.current_mb()
         ram.start()
         record: dict[str, Any] = {
@@ -512,18 +550,30 @@ def child_main(spec_path: Path) -> int:
                 blueprint_source=result.blueprint_source,
                 fallback_reason=result.fallback_reason,
                 stage_attempts=sum(r.attempts for r in result.stage_attempts),
-                retries=sum(r.attempts - 1 for r in result.stage_attempts) if route == "staged" else None,
+                retries=sum(r.attempts - 1 for r in result.stage_attempts)
+                if route == "staged"
+                else None,
             )
             if route == "fast" and result.blueprint_source != "model":
                 record["status"] = "fallback"
         except GenerationError as exc:
             wall = time.perf_counter() - t0
             e2e = None
-            record.update(status="failed", error=f"{type(exc).__name__}: {exc}"[:2000], e2e_s=None, bundle_dir=None)
+            record.update(
+                status="failed",
+                error=f"{type(exc).__name__}: {exc}"[:2000],
+                e2e_s=None,
+                bundle_dir=None,
+            )
         except Exception as exc:  # unexpected: still recorded, never dropped
             wall = time.perf_counter() - t0
             e2e = None
-            record.update(status="error", error=f"{type(exc).__name__}: {exc}"[:2000], e2e_s=None, bundle_dir=None)
+            record.update(
+                status="error",
+                error=f"{type(exc).__name__}: {exc}"[:2000],
+                e2e_s=None,
+                bundle_dir=None,
+            )
         rss_peak = ram.stop_mb()
         infer = observed.infer_s
         load = observed.load_s
@@ -547,7 +597,15 @@ def child_main(spec_path: Path) -> int:
             finished_at=now_iso(),
         )
         append_jsonl(RUNS_FILE, record)
-        append_jsonl(events, {"event": "run_finished", "run_id": run_id, "status": record["status"], "at": now_iso()})
+        append_jsonl(
+            events,
+            {
+                "event": "run_finished",
+                "run_id": run_id,
+                "status": record["status"],
+                "at": now_iso(),
+            },
+        )
         shown = record.get("e2e_s")
         print(
             f"[{run_id}] {record['status']:8s} cond={condition:6s} e2e={shown}s load={record['load_s']}s "
@@ -555,7 +613,10 @@ def child_main(spec_path: Path) -> int:
             flush=True,
         )
         if record["status"] == "fallback" and spec.get("stop_on_fallback", True):
-            print(f"STOP: fallback used ({record.get('fallback_reason')}). Investigate before continuing.", flush=True)
+            print(
+                f"STOP: fallback used ({record.get('fallback_reason')}). Investigate before continuing.",
+                flush=True,
+            )
             exit_code = 4
             break
     if observed is not None:
@@ -576,9 +637,13 @@ def run_step(args: argparse.Namespace) -> int:
     if not ENV_FILE.is_file():
         print("No environment.json yet; capturing it first.")
         RESULTS.mkdir(parents=True, exist_ok=True)
-        ENV_FILE.write_text(json.dumps(capture_environment(repo, models), indent=2), encoding="utf-8")
+        ENV_FILE.write_text(
+            json.dumps(capture_environment(repo, models), indent=2), encoding="utf-8"
+        )
     if not args.fake and not models[route].is_file():
-        print(f"Model not found: {models[route]} -- refusing to run (it would silently use the fallback).")
+        print(
+            f"Model not found: {models[route]} -- refusing to run (it would silently use the fallback)."
+        )
         return 2
     done = {r["run_id"] for r in read_jsonl(RUNS_FILE)}
     print(f"== {args.step}: {step['purpose']}")
@@ -586,7 +651,9 @@ def run_step(args: argparse.Namespace) -> int:
     for gi, group in enumerate(step["groups"]):
         group_dir = RESULTS / "raw" / args.step / f"g{gi}"
         if group_dir.exists() and any(rid.startswith(f"{args.step}__g{gi}__") for rid in done):
-            print(f"group g{gi} already has records; skipping (delete results/raw/{args.step}/g{gi} to redo).")
+            print(
+                f"group g{gi} already has records; skipping (delete results/raw/{args.step}/g{gi} to redo)."
+            )
             continue
         group_dir.mkdir(parents=True, exist_ok=True)
         spec = {
@@ -604,7 +671,9 @@ def run_step(args: argparse.Namespace) -> int:
         spec_path = group_dir / "spec.json"
         spec_path.write_text(json.dumps(spec, indent=2), encoding="utf-8")
         log_path = group_dir / "child.log"
-        print(f"-- group g{gi}: warmup={group['warmup']} seeds={group['seeds']} timeout={timeout / 60:.0f} min")
+        print(
+            f"-- group g{gi}: warmup={group['warmup']} seeds={group['seeds']} timeout={timeout / 60:.0f} min"
+        )
         t0 = time.perf_counter()
         with open(log_path, "w", encoding="utf-8") as log:
             proc = subprocess.Popen(
@@ -617,7 +686,8 @@ def run_step(args: argparse.Namespace) -> int:
                 env={**os.environ, "PYTHONUNBUFFERED": "1"},
             )
             reader = threading.Thread(
-                target=lambda: [(log.write(line), log.flush(), print("   " + line, end="", flush=True)) for line in proc.stdout],  # type: ignore[union-attr]
+                target=_pump_stream,
+                args=(proc.stdout, log),
                 daemon=True,
             )
             reader.start()
@@ -631,7 +701,9 @@ def run_step(args: argparse.Namespace) -> int:
         wall = time.perf_counter() - t0
         if code == "timeout":
             _record_timeout(args.step, gi, route, group_dir, timeout, wall)
-            print(f"   TIMEOUT after {timeout / 60:.0f} min; partial calls kept in {group_dir / 'events.jsonl'}")
+            print(
+                f"   TIMEOUT after {timeout / 60:.0f} min; partial calls kept in {group_dir / 'events.jsonl'}"
+            )
         elif code == 4:
             print("   Stopped because the synthetic fallback was used. Not continuing this step.")
             return 4
@@ -640,7 +712,9 @@ def run_step(args: argparse.Namespace) -> int:
     return 0
 
 
-def _record_timeout(step: str, gi: int, route: str, group_dir: Path, timeout: float, wall: float) -> None:
+def _record_timeout(
+    step: str, gi: int, route: str, group_dir: Path, timeout: float, wall: float
+) -> None:
     events = read_jsonl(group_dir / "events.jsonl")
     started = [e for e in events if e["event"] == "run_started"]
     finished = {e["run_id"] for e in events if e["event"] == "run_finished"}
@@ -671,7 +745,14 @@ def _record_timeout(step: str, gi: int, route: str, group_dir: Path, timeout: fl
             "partial_infer_s": round(sum(c["infer_s"] for c in calls), 2),
             "partial_output_tokens": sum(c.get("output_tokens") or 0 for c in calls),
             "partial_last_stage": calls[-1]["stage"] if calls else None,
-            "partial_load_s": next((e["load_s"] for e in events if e["event"] == "model_loaded" and e["run_id"] == run["run_id"]), None),
+            "partial_load_s": next(
+                (
+                    e["load_s"]
+                    for e in events
+                    if e["event"] == "model_loaded" and e["run_id"] == run["run_id"]
+                ),
+                None,
+            ),
             "raw_dir": str(group_dir / run["run_id"]),
             "finished_at": now_iso(),
         },
@@ -691,7 +772,9 @@ def dsl_coverage(raw: str) -> dict[str, Any]:
     from fabula.generation.dsl import parse_dsl
 
     lines = [line.strip() for line in raw.splitlines()]
-    present = {m.strip("[:").lower(): any(line.startswith(m) for line in lines) for m in DSL_MARKERS}
+    present = {
+        m.strip("[:").lower(): any(line.startswith(m) for line in lines) for m in DSL_MARKERS
+    }
     bp = parse_dsl(raw)
     cov = {
         "dsl_chars": len(raw),
@@ -764,7 +847,9 @@ def bundle_checks(route: str, path: Path) -> dict[str, Any]:
     facts = {f.id: (npc, f) for npc, files in bundle.npcs.items() for f in files.memory.facts}
     implied = {fid for c in bundle.clues.clues for fid in c.implies if fid in facts}
     did_owners = {
-        facts[fid][0] for fid in implied if facts[fid][1].source is FactSource.DID and facts[fid][1].secret
+        facts[fid][0]
+        for fid in implied
+        if facts[fid][1].source is FactSource.DID and facts[fid][1].secret
     }
     # DESCRIPTIVE ONLY, not a solvability verdict: how many people own a secret 'did'
     # fact that some clue points to. The 1B compiler requires this to be exactly the
@@ -779,7 +864,9 @@ def bundle_checks(route: str, path: Path) -> dict[str, Any]:
         BlueprintCompiler.verify_solvability(None, bundle) if route == "fast" else None  # type: ignore[arg-type]
     )
     out["staged_culprit_account_repaired"] = (
-        any(f.id.startswith("account_") for f in bundle.npcs[culprit].memory.facts) if route == "staged" else None
+        any(f.id.startswith("account_") for f in bundle.npcs[culprit].memory.facts)
+        if route == "staged"
+        else None
     )
     out.update(
         n_locations=len(bundle.world.locations),
@@ -790,9 +877,7 @@ def bundle_checks(route: str, path: Path) -> dict[str, Any]:
         n_facts=len(facts),
         n_lie_facts=sum(1 for _, f in facts.values() if f.disclosure.value == "lie"),
         title=bundle.world.title,
-        culprit_name=next(
-            (n.display_name for n in bundle.world.npcs if n.id == culprit), culprit
-        ),
+        culprit_name=next((n.display_name for n in bundle.world.npcs if n.id == culprit), culprit),
     )
     return out
 
@@ -851,23 +936,52 @@ def analyze(args: argparse.Namespace) -> int:
 
     lines = [f"# Analysis summary ({now_iso()})", ""]
     env = json.loads(ENV_FILE.read_text(encoding="utf-8")) if ENV_FILE.is_file() else {}
-    lines.append(f"git commit `{env.get('git_commit')}` (dirty={env.get('git_dirty')}); "
-                 f"CPU {env.get('processor') or env.get('machine')}, {env.get('cpu_physical')} physical / "
-                 f"{env.get('cpu_logical')} logical cores, RAM {env.get('ram_total_gb')} GB, on battery={env.get('on_battery')}")
+    lines.append(
+        f"git commit `{env.get('git_commit')}` (dirty={env.get('git_dirty')}); "
+        f"CPU {env.get('processor') or env.get('machine')}, {env.get('cpu_physical')} physical / "
+        f"{env.get('cpu_logical')} logical cores, RAM {env.get('ram_total_gb')} GB, on battery={env.get('on_battery')}"
+    )
     for route, m in (env.get("models") or {}).items():
-        lines.append(f"- {route}: `{Path(m['path']).name}` sha256 match={m.get('manifest_match')} "
-                     f"threads={m['config']['n_threads']} temp={m['config']['temperature']}")
+        lines.append(
+            f"- {route}: `{Path(m['path']).name}` sha256 match={m.get('manifest_match')} "
+            f"threads={m['config']['n_threads']} temp={m['config']['temperature']}"
+        )
     if any(r.get("fake_model") for r in rows):
         lines += ["", "**WARNING: contains FAKE-model self-test runs. These are not results.**"]
 
-    lines += ["", "## Every run (failures included)", "",
-              "| run | cond | status | e2e s | load s | infer s | python s | out tok | tok/s | peak RAM MB | source | substantive DSL | schema ok | validator issues | clue reaches culprit deed | compiler proof (1B only) |",
-              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    lines += [
+        "",
+        "## Every run (failures included)",
+        "",
+        "| run | cond | status | e2e s | load s | infer s | python s | out tok | tok/s | peak RAM MB | source | substantive DSL | schema ok | validator issues | clue reaches culprit deed | compiler proof (1B only) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
     for r in rows:
-        lines.append("| " + " | ".join(str(r.get(k, "")) if r.get(k) is not None else "–" for k in (
-            "run_id", "condition", "status", "e2e_s", "load_s", "infer_s", "python_s", "output_tokens",
-            "tok_per_s", "rss_peak_mb", "blueprint_source", "dsl_substantive", "schema_valid",
-            "validator_issue_count", "culprit_has_clue_linked_secret_deed", "compiler_solvability_proof")) + " |")
+        lines.append(
+            "| "
+            + " | ".join(
+                str(r.get(k, "")) if r.get(k) is not None else "–"
+                for k in (
+                    "run_id",
+                    "condition",
+                    "status",
+                    "e2e_s",
+                    "load_s",
+                    "infer_s",
+                    "python_s",
+                    "output_tokens",
+                    "tok_per_s",
+                    "rss_peak_mb",
+                    "blueprint_source",
+                    "dsl_substantive",
+                    "schema_valid",
+                    "validator_issue_count",
+                    "culprit_has_clue_linked_secret_deed",
+                    "compiler_solvability_proof",
+                )
+            )
+            + " |"
+        )
 
     lines += ["", "## Outcome counts per step (nothing excluded)", ""]
     for step in sorted({r["step"] for r in rows}):
@@ -877,52 +991,88 @@ def analyze(args: argparse.Namespace) -> int:
             counts[r["status"]] = counts.get(r["status"], 0) + 1
         lines.append(f"- **{step}**: {len(sub)} records -> {counts}")
 
-    lines += ["", "## Descriptive statistics (successful, non-warm-up runs)", "",
-              "SD is shown only for n ≥ 2; treat any statistic with n < 5 as a case study, not an estimate.", ""]
+    lines += [
+        "",
+        "## Descriptive statistics (successful, non-warm-up runs)",
+        "",
+        "SD is shown only for n ≥ 2; treat any statistic with n < 5 as a case study, not an estimate.",
+        "",
+    ]
     stats_out = {}
     groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for r in rows:
         if r["status"] in ("ok",) and r["condition"] != "warmup":
             groups.setdefault((r["route"], r["condition"], r["step"]), []).append(r)
-    lines += ["| route | condition | step | metric | n | mean | median | sd | min | max |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
+    lines += [
+        "| route | condition | step | metric | n | mean | median | sd | min | max |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
     for key, sub in sorted(groups.items()):
         for metric in METRICS:
             d = describe([s.get(metric) for s in sub])
             stats_out[f"{key[0]}|{key[1]}|{key[2]}|{metric}"] = d
             if d["n"]:
-                lines.append(f"| {key[0]} | {key[1]} | {key[2]} | {metric} | " + " | ".join(
-                    "–" if d.get(k) is None else str(d[k]) for k in ("n", "mean", "median", "sd", "min", "max")) + " |")
+                lines.append(
+                    f"| {key[0]} | {key[1]} | {key[2]} | {metric} | "
+                    + " | ".join(
+                        "–" if d.get(k) is None else str(d[k])
+                        for k in ("n", "mean", "median", "sd", "min", "max")
+                    )
+                    + " |"
+                )
     (out_dir / "summary_stats.json").write_text(json.dumps(stats_out, indent=2), encoding="utf-8")
 
     fast_main = [r for r in rows if r["route"] == "fast" and r["condition"] != "warmup"]
     if fast_main:
         model_src = sum(1 for r in fast_main if r.get("blueprint_source") == "model")
         subst = sum(1 for r in fast_main if r.get("dsl_substantive"))
-        lines += ["", "## 1B blueprint provenance", "",
-                  f"- `Blueprint: model`: {model_src}/{len(fast_main)} runs",
-                  f"- model blueprint contained header + premise + cast + crime + ≥1 timeline + ≥1 clue line: {subst}/{len(fast_main)}",
-                  "- (A run can say `model` while most content is compiler defaults; the second line checks that.)"]
+        lines += [
+            "",
+            "## 1B blueprint provenance",
+            "",
+            f"- `Blueprint: model`: {model_src}/{len(fast_main)} runs",
+            f"- model blueprint contained header + premise + cast + crime + ≥1 timeline + ≥1 clue line: {subst}/{len(fast_main)}",
+            "- (A run can say `model` while most content is compiler defaults; the second line checks that.)",
+        ]
 
-    lines += ["", "## Repeatability (same seed, same settings)", "",
-              "| route | seed | runs | distinct bundles | distinct raw model texts | e2e range s |", "|---|---|---|---|---|---|"]
+    lines += [
+        "",
+        "## Repeatability (same seed, same settings)",
+        "",
+        "| route | seed | runs | distinct bundles | distinct raw model texts | e2e range s |",
+        "|---|---|---|---|---|---|",
+    ]
     by_seed: dict[tuple[str, int], list[dict[str, Any]]] = {}
     for r in rows:
-        if r["status"] in ("ok", "fallback") and r["condition"] != "warmup" and r.get("fingerprint"):
+        if (
+            r["status"] in ("ok", "fallback")
+            and r["condition"] != "warmup"
+            and r.get("fingerprint")
+        ):
             by_seed.setdefault((r["route"], r["seed"]), []).append(r)
     for (route, seed), sub in sorted(by_seed.items()):
         if len(sub) < 2:
             continue
         e2e = [s["e2e_s"] for s in sub if s.get("e2e_s") is not None]
-        lines.append(f"| {route} | {seed} | {len(sub)} | {len({s['fingerprint'] for s in sub})} | "
-                     f"{len({s.get('dsl_hash') for s in sub}) if route == 'fast' else 'see raw/'} | "
-                     f"{(round(min(e2e), 2), round(max(e2e), 2)) if e2e else '–'} |")
+        lines.append(
+            f"| {route} | {seed} | {len(sub)} | {len({s['fingerprint'] for s in sub})} | "
+            f"{len({s.get('dsl_hash') for s in sub}) if route == 'fast' else 'see raw/'} | "
+            f"{(round(min(e2e), 2), round(max(e2e), 2)) if e2e else '–'} |"
+        )
 
-    warm = [r for r in rows if r["step"] == "e1_fast_warm" and r["status"] == "ok" and r.get("fingerprint")]
+    warm = [
+        r
+        for r in rows
+        if r["step"] == "e1_fast_warm" and r["status"] == "ok" and r.get("fingerprint")
+    ]
     if warm:
-        lines += ["", "## Does the seed change the mystery? (e1_fast_warm)", "",
-                  f"- {len({r['fingerprint'] for r in warm})} distinct bundles from {len(warm)} seeds",
-                  f"- {len({r.get('title') for r in warm})} distinct titles, {len({r.get('culprit_name') for r in warm})} distinct culprit names"]
+        lines += [
+            "",
+            "## Does the seed change the mystery? (e1_fast_warm)",
+            "",
+            f"- {len({r['fingerprint'] for r in warm})} distinct bundles from {len(warm)} seeds",
+            f"- {len({r.get('title') for r in warm})} distinct titles, {len({r.get('culprit_name') for r in warm})} distinct culprit names",
+        ]
 
     (out_dir / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     make_charts(rows, out_dir)
@@ -942,7 +1092,11 @@ def make_charts(rows: list[dict[str, Any]], out_dir: Path) -> None:
     except Exception:
         print("matplotlib not installed; skipping charts")
         return
-    ok = [r for r in rows if r["status"] == "ok" and r["condition"] != "warmup" and r.get("e2e_s") is not None]
+    ok = [
+        r
+        for r in rows
+        if r["status"] == "ok" and r["condition"] != "warmup" and r.get("e2e_s") is not None
+    ]
     if not ok:
         return
     # 1. Latency breakdown per run (stacked: load / inference / python)
@@ -954,7 +1108,13 @@ def make_charts(rows: list[dict[str, Any]], out_dir: Path) -> None:
     fig, ax = plt.subplots(figsize=(max(6, len(ok_sorted) * 0.35), 4))
     ax.bar(labels, load, label="model load", color="#9aa5b1")
     ax.bar(labels, infer, bottom=load, label="model inference", color="#3b6ea5")
-    ax.bar(labels, py, bottom=[a + b for a, b in zip(load, infer)], label="Python (parse/validate/compile/publish)", color="#e0a43a")
+    ax.bar(
+        labels,
+        py,
+        bottom=[a + b for a, b in zip(load, infer, strict=True)],
+        label="Python (parse/validate/compile/publish)",
+        color="#e0a43a",
+    )
     ax.set_ylabel("seconds")
     ax.set_title("End-to-end generation time per run (F=fast 1B, S=staged 3B; c=cold, w=warm)")
     ax.tick_params(axis="x", rotation=90, labelsize=7)
@@ -970,7 +1130,13 @@ def make_charts(rows: list[dict[str, Any]], out_dir: Path) -> None:
         xs = [i + (random.Random(j).random() - 0.5) * 0.25 for j in range(len(ys))]
         ax.scatter(xs, ys, s=18, alpha=0.8)
         ax.hlines(statistics.median(ys), i - 0.3, i + 0.3, color="black")
-    ax.set_xticks(range(len(cats)), [f"{a}\n{b}\n(n={sum(1 for r in ok if (r['route'], r['condition']) == (a, b))})" for a, b in cats])
+    ax.set_xticks(
+        range(len(cats)),
+        [
+            f"{a}\n{b}\n(n={sum(1 for r in ok if (r['route'], r['condition']) == (a, b))})"
+            for a, b in cats
+        ],
+    )
     ax.set_ylabel("end-to-end seconds")
     ax.set_yscale("log")
     ax.set_title("End-to-end latency (each dot = one run, line = median, log scale)")
@@ -981,13 +1147,22 @@ def make_charts(rows: list[dict[str, Any]], out_dir: Path) -> None:
     staged_runs = {r["run_id"] for r in rows if r["route"] == "staged"}
     calls = []
     for f in (RESULTS / "raw").rglob("events.jsonl"):
-        calls += [e for e in read_jsonl(f) if e["event"] == "model_call" and e["run_id"] in staged_runs]
+        calls += [
+            e for e in read_jsonl(f) if e["event"] == "model_call" and e["run_id"] in staged_runs
+        ]
     if calls:
         fig, ax = plt.subplots(figsize=(8, 4))
         for run_id in sorted({c["run_id"] for c in calls}):
             sub = [c for c in calls if c["run_id"] == run_id]
-            ax.plot(range(1, len(sub) + 1), [c["infer_s"] / 60 for c in sub], marker="o", label=run_id.split("__")[-1])
-        ax.set_xlabel("model call number (1=world, 2=cast, 3=truth+clues, 4+=one per NPC; retries add calls)")
+            ax.plot(
+                range(1, len(sub) + 1),
+                [c["infer_s"] / 60 for c in sub],
+                marker="o",
+                label=run_id.split("__")[-1],
+            )
+        ax.set_xlabel(
+            "model call number (1=world, 2=cast, 3=truth+clues, 4+=one per NPC; retries add calls)"
+        )
         ax.set_ylabel("minutes")
         ax.set_title("Staged 3B: time per model call")
         ax.legend(fontsize=7)
@@ -998,10 +1173,19 @@ def make_charts(rows: list[dict[str, Any]], out_dir: Path) -> None:
 
 def make_case_sheets(rows: list[dict[str, Any]], out_dir: Path) -> None:
     """Neutral, route-blind case sheets for rubric scoring on matched seeds."""
-    staged_ok = {r["seed"]: r for r in rows if r["route"] == "staged" and r["status"] == "ok" and r.get("schema_valid")}
+    staged_ok = {
+        r["seed"]: r
+        for r in rows
+        if r["route"] == "staged" and r["status"] == "ok" and r.get("schema_valid")
+    }
     fast_ok: dict[int, dict[str, Any]] = {}
     for r in rows:
-        if r["route"] == "fast" and r["status"] == "ok" and r.get("schema_valid") and r["condition"] != "warmup":
+        if (
+            r["route"] == "fast"
+            and r["status"] == "ok"
+            and r.get("schema_valid")
+            and r["condition"] != "warmup"
+        ):
             fast_ok.setdefault(r["seed"], r)
     matched = sorted(set(staged_ok) & set(fast_ok))
     chosen = [staged_ok[s] for s in matched] + [fast_ok[s] for s in matched]
@@ -1011,7 +1195,7 @@ def make_case_sheets(rows: list[dict[str, Any]], out_dir: Path) -> None:
         selection = "no staged bundle succeeded; 1B seeds 1-3 only (no matched comparison possible)"
     rng = random.Random(20261117)
     codes = rng.sample(range(100, 1000), len(chosen))
-    order = list(zip(codes, chosen))
+    order = list(zip(codes, chosen, strict=True))
     rng.shuffle(order)
     sheet_dir = out_dir / "case_sheets"
     sheet_dir.mkdir(exist_ok=True)
@@ -1020,10 +1204,18 @@ def make_case_sheets(rows: list[dict[str, Any]], out_dir: Path) -> None:
     for code, r in order:
         bundle = load_bundle_dir(Path(r["bundle_dir"]))
         (sheet_dir / f"case_{code}.md").write_text(render_case(bundle, code), encoding="utf-8")
-        key["cases"][f"case_{code}"] = {"run_id": r["run_id"], "route": r["route"], "seed": r["seed"]}
+        key["cases"][f"case_{code}"] = {
+            "run_id": r["run_id"],
+            "route": r["route"],
+            "seed": r["seed"],
+        }
         for dim in RUBRIC_DIMENSIONS:
-            score_rows.append({"case": f"case_{code}", "dimension": dim, "score_1to5": "", "evidence": ""})
-    (out_dir / "case_key_DO_NOT_OPEN_UNTIL_SCORED.json").write_text(json.dumps(key, indent=2), encoding="utf-8")
+            score_rows.append(
+                {"case": f"case_{code}", "dimension": dim, "score_1to5": "", "evidence": ""}
+            )
+    (out_dir / "case_key_DO_NOT_OPEN_UNTIL_SCORED.json").write_text(
+        json.dumps(key, indent=2), encoding="utf-8"
+    )
     score_file = out_dir / "rubric_scores.csv"
     if not score_file.exists():
         with open(score_file, "w", newline="", encoding="utf-8") as fh:
@@ -1046,38 +1238,80 @@ RUBRIC_DIMENSIONS = (
 def render_case(bundle: Any, code: int) -> str:
     names = {n.id: n.display_name for n in bundle.world.npcs}
     locs = {loc.id: loc.name for loc in bundle.world.locations}
-    opts = {o.id: o.text for o in bundle.world.accusation_options.methods + bundle.world.accusation_options.motives}
+    opts = {
+        o.id: o.text
+        for o in bundle.world.accusation_options.methods + bundle.world.accusation_options.motives
+    }
     facts = {f.id: f for files in bundle.npcs.values() for f in files.memory.facts}
 
     def n(x: str) -> str:
         return names.get(x, locs.get(x, x))
 
     t = bundle.truth
-    out = [f"# Case {code}", "", f"**Title:** {bundle.world.title}  ", f"**Town:** {bundle.world.town_name}", "",
-           f"> {bundle.world.intro_text}", "", "## Places"]
-    out += [f"- {loc.name} ({loc.type.value}) — {loc.description} Connects to: {', '.join(n(c) for c in loc.connections)}"
-            for loc in bundle.world.locations]
-    out += ["", "## Hidden truth", f"- Crime: {t.crime.type.value} of **{t.crime.target}** at {n(t.crime.location_id)}, minutes {t.crime.time_window.start}–{t.crime.time_window.end}",
-            f"- Culprit: **{n(t.solution.correct_culprit_id)}**", f"- Method: {opts.get(t.solution.correct_method_id, t.solution.correct_method_id)}",
-            f"- Motive: {opts.get(t.solution.correct_motive_id, t.solution.correct_motive_id)}", f"- How: {t.solution.how}", f"- Why: {t.solution.why}",
-            "", "### Timeline"]
-    out += [f"- minute {e.t}: {n(e.who)} at {n(e.where)} — {e.what}" for e in sorted(t.timeline, key=lambda e: e.t)]
-    out += ["", "### Red herrings"] + ([f"- {n(h.npc)}: {h.secret}" for h in t.red_herrings] or ["- none"])
+    out = [
+        f"# Case {code}",
+        "",
+        f"**Title:** {bundle.world.title}  ",
+        f"**Town:** {bundle.world.town_name}",
+        "",
+        f"> {bundle.world.intro_text}",
+        "",
+        "## Places",
+    ]
+    out += [
+        f"- {loc.name} ({loc.type.value}) — {loc.description} Connects to: {', '.join(n(c) for c in loc.connections)}"
+        for loc in bundle.world.locations
+    ]
+    out += [
+        "",
+        "## Hidden truth",
+        f"- Crime: {t.crime.type.value} of **{t.crime.target}** at {n(t.crime.location_id)}, minutes {t.crime.time_window.start}–{t.crime.time_window.end}",
+        f"- Culprit: **{n(t.solution.correct_culprit_id)}**",
+        f"- Method: {opts.get(t.solution.correct_method_id, t.solution.correct_method_id)}",
+        f"- Motive: {opts.get(t.solution.correct_motive_id, t.solution.correct_motive_id)}",
+        f"- How: {t.solution.how}",
+        f"- Why: {t.solution.why}",
+        "",
+        "### Timeline",
+    ]
+    out += [
+        f"- minute {e.t}: {n(e.who)} at {n(e.where)} — {e.what}"
+        for e in sorted(t.timeline, key=lambda e: e.t)
+    ]
+    out += ["", "### Red herrings"] + (
+        [f"- {n(h.npc)}: {h.secret}" for h in t.red_herrings] or ["- none"]
+    )
     out += ["", "## Clues"]
     for c in bundle.clues.clues:
-        linked = "; ".join(f"{n(facts[i].who)}: \"{facts[i].what}\"" for i in c.implies if i in facts)
+        linked = "; ".join(f'{n(facts[i].who)}: "{facts[i].what}"' for i in c.implies if i in facts)
         who = f" (revealed by {n(c.revealed_by_npc)})" if c.revealed_by_npc else ""
-        out.append(f"- at {n(c.location_id)}, {c.discovery.value}{who}: {c.description}  \n  → points to: {linked or 'nothing'}")
+        out.append(
+            f"- at {n(c.location_id)}, {c.discovery.value}{who}: {c.description}  \n  → points to: {linked or 'nothing'}"
+        )
     out += ["", "## Characters"]
     for npc_id, files in bundle.npcs.items():
         ident = files.identity
-        out += ["", f"### {ident.display_name if hasattr(ident, 'display_name') else n(npc_id)}",
-                "```", json.dumps(ident.model_dump(mode="json", exclude={"id", "schema_version"}), ensure_ascii=False, indent=1)[:1500], "```", "Memory:"]
+        out += [
+            "",
+            f"### {ident.display_name if hasattr(ident, 'display_name') else n(npc_id)}",
+            "```",
+            json.dumps(
+                ident.model_dump(mode="json", exclude={"id", "schema_version"}),
+                ensure_ascii=False,
+                indent=1,
+            )[:1500],
+            "```",
+            "Memory:",
+        ]
         for f in files.memory.facts:
-            out.append(f"- [{f.source.value}, {f.disclosure.value}{', secret' if f.secret else ''}] {f.what} ({n(f.where)}, {f.when})")
+            out.append(
+                f"- [{f.source.value}, {f.disclosure.value}{', secret' if f.secret else ''}] {f.what} ({n(f.where)}, {f.when})"
+            )
         cover = getattr(files.memory, "cover_story", None)
         if cover:
-            out.append(f"- cover story: {json.dumps(cover.model_dump(mode='json'), ensure_ascii=False)[:600]}")
+            out.append(
+                f"- cover story: {json.dumps(cover.model_dump(mode='json'), ensure_ascii=False)[:600]}"
+            )
     return "\n".join(out) + "\n"
 
 
@@ -1096,9 +1330,18 @@ def selftest(args: argparse.Namespace) -> int:
     dummy = scratch / "fake.gguf"
     scratch.mkdir(parents=True)
     dummy.write_bytes(b"not a model")
-    ENV_FILE.write_text(json.dumps(capture_environment(repo, {"fast": dummy, "staged": dummy}), indent=2), encoding="utf-8")
-    ns = argparse.Namespace(repo=str(repo), fast_model=str(dummy), staged_model=str(dummy), fake=True,
-                            allow_fallback=False, timeout_min=None)
+    ENV_FILE.write_text(
+        json.dumps(capture_environment(repo, {"fast": dummy, "staged": dummy}), indent=2),
+        encoding="utf-8",
+    )
+    ns = argparse.Namespace(
+        repo=str(repo),
+        fast_model=str(dummy),
+        staged_model=str(dummy),
+        fake=True,
+        allow_fallback=False,
+        timeout_min=None,
+    )
     for step in ("pilot_fast", "pilot_staged"):
         ns.step = step
         run_step(ns)
@@ -1114,7 +1357,9 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == "_child":
         return child_main(Path(argv[1]))
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("env", "run", "analyze", "selftest", "plan"):
         sp = sub.add_parser(name)
@@ -1125,15 +1370,23 @@ def main(argv: list[str] | None = None) -> int:
         if name == "run":
             sp.add_argument("--step", required=True, choices=sorted(PLAN))
             sp.add_argument("--timeout-min", type=float, help="override the step's timeout")
-            sp.add_argument("--allow-fallback", action="store_true", help="do not stop when the fallback is used")
+            sp.add_argument(
+                "--allow-fallback",
+                action="store_true",
+                help="do not stop when the fallback is used",
+            )
             sp.add_argument("--fake", action="store_true", help=argparse.SUPPRESS)
         if name == "analyze":
             sp.add_argument("--steps", help="comma-separated plan steps (default: all)")
-            sp.add_argument("--case-sheets", action="store_true", help="write blind rubric case sheets")
+            sp.add_argument(
+                "--case-sheets", action="store_true", help="write blind rubric case sheets"
+            )
     args = p.parse_args(argv)
     if args.cmd == "plan":
         for k, v in PLAN.items():
-            print(f"{k:18s} route={v['route']:6s} timeout={v['timeout_s'] / 60:.0f}min groups={v['groups']}\n{'':18s} {v['purpose']}")
+            print(
+                f"{k:18s} route={v['route']:6s} timeout={v['timeout_s'] / 60:.0f}min groups={v['groups']}\n{'':18s} {v['purpose']}"
+            )
         return 0
     if args.cmd == "env":
         repo = Path(args.repo).resolve()

@@ -1,11 +1,13 @@
-# Fabula: AI-Generated Mystery Game (Fine-tuned LLM + Live-API NPCs)
+# Fabula: Neurosymbolic Generation of Playable Mystery Games
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
-[![Fine-tuned Generator](https://img.shields.io/badge/LLM-QLoRA%20Fine--tuned%20Generator-orange.svg)]()
-[![Live API Voice](https://img.shields.io/badge/Runtime-Live%20APIs%20Only-pink.svg)]()
+[![Code License](https://img.shields.io/badge/Code-Apache%202.0-blue.svg)](LICENSE)
+[![Data License](https://img.shields.io/badge/Data%20%26%20Docs-CC%20BY%204.0-lightgrey.svg)](NOTICE)
+[![Generation](https://img.shields.io/badge/Generation-1B%20Blueprint%20%2B%20Compiler-orange.svg)]()
+[![Runtime Voice](https://img.shields.io/badge/Voice-Live%20API%20or%20Scripted-pink.svg)]()
 [![Session Scale](https://img.shields.io/badge/Scale-5%E2%80%936%20NPCs%20%C2%B7%20~10%20min-green.svg)]()
 
-> A small, single-player **Python mystery game** where every NPC is AI-controlled: a **fine-tuned small LLM generates the entire game before play** (mystery, town, cast, and each NPC's private knowledge and identity), a headless Python engine brings it to life, and **live APIs** give each NPC its voice — grounded strictly in that NPC's own JSON files.
+> A small, single-player **Python mystery game**. A fine-tuned 1B Llama-3.2 model writes a compact blueprint before play; a deterministic compiler expands it into a validated, solvability-proved bundle. During play, a headless engine drives NPC schedules and perception, and NPC conversation uses live APIs with a deterministic **scripted fallback** when no key is configured.
 
 ---
 
@@ -13,21 +15,22 @@
 For the complete technical breakdown including architecture, schemas, prompts, evaluation metrics, and the implementation plan:
 
 - 📄 **Markdown Technical Docs (for AI / Reading)**: **[docs/md/DOCUMENTATION.md](docs/md/DOCUMENTATION.md)**
-- 📕 **Academic PDF Report**: **[docs/latex/main.pdf](docs/latex/main.pdf)**
-- 📐 **LaTeX Source (for User / TeX Compilation)**: **[docs/latex/main.tex](docs/latex/main.tex)**
+- 📝 **Research Paper**: **[docs/paper/main.pdf](docs/paper/main.pdf)** · source: [docs/paper/main.tex](docs/paper/main.tex)
+- 📕 **Technical Report**: **[docs/final_report/main.pdf](docs/final_report/main.pdf)** · source: [docs/final_report/main.tex](docs/final_report/main.tex)
+- 📦 **Publication Handoff & Artifact Metadata**: **[docs/publication/PUBLICATION_HANDOFF.md](docs/publication/PUBLICATION_HANDOFF.md)**
 - 🧭 **Product Specification (single source of truth)**: **[docs/features.md](docs/features.md)** · **[docs/FABULA_DEVPLAN_SOURCE.md](docs/FABULA_DEVPLAN_SOURCE.md)**
 - 🗂️ **Development Plan (generated)**: **[docs/dev_plan/](docs/dev_plan/)**
 - 💬 **Runtime Conversation Guide**: **[docs/conversation.md](docs/conversation.md)**
-- **Local Generation Guide**: **[docs/local-generation.md](docs/local-generation.md)**
+- 🧠 **Local Generation Guide**: **[docs/local-generation.md](docs/local-generation.md)**
 
-> **Documentation status:** `docs/features.md` and `docs/FABULA_DEVPLAN_SOURCE.md` are the sole sources of truth; everything else is synced to them. The LaTeX report (`docs/latex/main.pdf`) was regenerated from the synced documentation on 2026-10-16 and is updated only on explicit request.
+> **Documentation status:** `docs/features.md` and `docs/FABULA_DEVPLAN_SOURCE.md` are the sole product sources of truth; working documentation is synced to them. The author-facing Research Paper and Technical Report are derived from the project results and are in `docs/paper/` and `docs/final_report/`. Release metadata, licenses, and human submission steps are in `docs/publication/`.
 
 ---
 
 ## 🏛️ System Architecture
 The game runs in two phases — **generation** (local, before play) and **play** (~10 minutes):
 
-- **Phase 1**: player settings (`mystery_type`, `tone`, `difficulty`) → a fine-tuned generation model produces the bundle. The primary fast route uses the 1B blueprint model + deterministic compiler; the legacy route uses the 3B model with staged JSON decoding → validators + retries → a JSON game bundle on disk.
+- **Phase 1**: player settings (`mystery_type`, `tone`, `difficulty`) → a fine-tuned generation model produces the bundle. The primary fast route uses the 1B blueprint model + deterministic compiler; the staged baseline uses the 3B model with JSON decoding → validators → a JSON game bundle on disk.
 - **Phase 2**: the engine builds the world from `world.json`; NPCs move via **schedules + shortest-path routing**; NPC conversation uses **live APIs** when a key is configured, with a deterministic **scripted fallback** when no key is present. Prompts are assembled from that NPC's own `identity.json` + `memory.json`; `truth.json` stays engine-only.
 
 ![System Architecture: Generation & Play](assets/system_architecture.png)
@@ -53,8 +56,8 @@ All diagrams are designed with a minimalist light theme (simple boxes, clear arr
 
 ### Phase 1 — Generation (local, before play)
 1. **Player settings**: `mystery_type` (theft / disappearance / murder / random), `tone` (cozy ↔ dark), `difficulty`.
-2. **Fast blueprint generation**: the fine-tuned 1B model emits a compact blueprint that the deterministic compiler turns into the bundle; the legacy 3B route emits `world → cast → truth (+clues) → per-NPC files` with grammar / JSON-schema-constrained decoding.
-3. **Validation**: every stage is checked (schema, cross-references, graph connectivity, timeline, solvability, unique culprit) and retried up to 3 times; persistent failure shows a clear error screen.
+2. **Fast blueprint generation**: the fine-tuned 1B model emits a compact blueprint that the deterministic compiler turns into the bundle; the staged 3B baseline emits `world → cast → truth (+clues) → per-NPC files` with JSON-schema checks.
+3. **Validation**: every stage is checked (schema, cross-references, graph connectivity, timeline, solvability, unique culprit); the fast route's compiler validates and proves candidate-elimination solvability before atomically publishing a bundle.
 4. **Bundle on disk**: `world.json`, `truth.json` (engine-only), `clues.json`, and `npcs/<id>/identity.json` + `memory.json`.
 5. Everything runs on the player's machine — **the fine-tuned model never runs during play**.
 
@@ -130,3 +133,13 @@ Week 8: Fixes, report, licence review, release decision
 ```
 
 > **Compute requirements**: generation runs on the player's CPU (with a loading screen); fine-tuning runs on free Kaggle T4 GPUs (QLoRA + Unsloth); play needs no local model. Live API keys are optional; without one, the scripted fallback keeps the game playable.
+
+---
+
+## 📚 Citation & License
+
+If you use Fabula, cite the Research Square preprint **“Neural Sketches, Symbolic Proofs: A Two-Tier Neurosymbolic Pipeline for Fast, Solvable AI-Generated Mysteries”** and the Zenodo artifact release. DOIs are pending deposit and will be added here and in [CITATION.cff](CITATION.cff) once assigned. Machine-readable metadata and the upload checklist are in [docs/publication/PUBLICATION_HANDOFF.md](docs/publication/PUBLICATION_HANDOFF.md).
+
+- **Code**: Apache License 2.0 — see [LICENSE](LICENSE).
+- **Paper, technical report, synthetic data, evaluation records, and original diagrams**: CC BY 4.0.
+- **Model weights**: not included in this repository; upstream Qwen2.5 (Apache-2.0) and Llama 3.2 Community License terms apply — see [NOTICE](NOTICE) and [models/model_manifest.json](models/model_manifest.json).

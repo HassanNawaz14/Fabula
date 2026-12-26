@@ -170,7 +170,7 @@ To achieve the 7-second budget on a 4-core mobile CPU, parameter scale must be s
 | **Llama-3.2-1B-Instruct** | **1.23B** | **~750 MB** | **35 – 50 tok/s** | 128,256 | Minimal with DSL | **PRIMARY CHOICE (Speed & Native Support)** |
 | **Qwen2.5-1.5B-Instruct** | 1.54B | ~980 MB | 22 – 32 tok/s | 151,936 | High if JSON | Secondary Choice |
 | **SmolLM2-1.7B-Instruct** | 1.71B | ~1.05 GB | 18 – 26 tok/s | 49,152 | Lowest (49k vocab) | Strong Fallback |
-| **Qwen2.5-3B-Instruct** | 3.09B | ~1.80 GB | 4 – 5 tok/s | 151,936 | Extreme | **Teacher Model Only (Kaggle)** |
+| **Qwen2.5-3B-Instruct** | 3.09B | ~1.80 GB | 4 – 5 tok/s | 151,936 | Extreme | **Staged baseline only (not teacher)** |
 
 ### 5.2 Menu Pre-Warming Pattern
 * When the Fabula game client launches, the main menu is displayed.
@@ -179,22 +179,22 @@ To achieve the 7-second budget on a 4-core mobile CPU, parameter scale must be s
 
 ---
 
-## 6. Training & Synthetic Distillation Plan
+## 6. Blueprint Data Generation & Student Training
 
-We preserve the work invested in WP-D (the Kaggle Qwen2.5-3B fine-tuning) by using the 3B model as a **Teacher Generator**:
+The 1B blueprint student is **not** trained on teacher-LLM outputs. Its training data comes from the deterministic Python blueprint generator:
 
-1. **Step 1: Dataset Generation (Kaggle T4):**
-   * Script generates 1,500 diverse mystery configurations (Seeds 0–1499).
-   * Teacher model (`Qwen2.5-3B-Instruct`) expands configurations into validated Compact Blueprint DSL outputs.
-   * Every sample is audited by `BlueprintCompiler.verify_solvability()`.
+1. **Step 1: Deterministic data generation:**
+   * `src/fabula/generation/synthetic_blueprint.py` generates Compact Blueprint DSL samples from deterministic seeds (`generate_synthetic_blueprint_sample(seed)`).
+   * `training/scripts/kaggle_blueprint_distillation.py` generates 1,500 seeds (0–1499) and verifies each sample through the symbolic compiler.
    * Result: `blueprint_train.jsonl` (1,200), `blueprint_val.jsonl` (150), `blueprint_test.jsonl` (150).
 2. **Step 2: Student Fine-Tuning (Kaggle T4):**
    * Target model: `meta-llama/Llama-3.2-1B-Instruct`.
    * Method: Unsloth QLoRA, rank $r=16$, $\alpha=16$, cosine schedule, 2 full epochs.
-   * Training time on 1,200 samples of 200 tokens: **~35 minutes**.
+   * Training time on 1,200 samples: **~35 minutes**.
+   * The separate staged 3B baseline uses 2,558 teacher-distilled JSON pairs from `Qwen2.5-7B-Instruct`; that provenance does not apply to the 1B blueprint route.
 3. **Step 3: GGUF Export:**
-   * Merge LoRA adapters into 16-bit base weights.
-   * Quantize to `fabula-blueprint-1b.Q4_K_M.gguf` (750 MB).
+   * Merge LoRA adapters into the base weights.
+   * Quantize to `Llama-3.2-1B-Instruct.Q4_K_M.gguf` (~750 MB).
 
 ---
 
@@ -227,13 +227,13 @@ We preserve the work invested in WP-D (the Kaggle Qwen2.5-3B fine-tuning) by usi
 |           - src/fabula/generation/dsl.py                                          |
 |           - tests/test_blueprint_compiler.py                                      |
 |                                                                                   |
-|  Phase 2: Teacher Synthetic Data Pipeline (Kaggle T4)                             |
+|  Phase 2: Deterministic Blueprint Data Pipeline (local Python)                   |
 |           - training/scripts/kaggle_blueprint_distillation.py                     |
-|           - data/processed/blueprint_train.jsonl (1,500 validated samples)        |
+|           - data/processed/blueprint_train.jsonl (1,200 verified samples)         |
 |                                                                                   |
 |  Phase 3: Student Edge Model Fine-Tuning (Kaggle T4)                              |
 |           - training/scripts/kaggle_student_qlora.py (Llama-3.2-1B-Instruct)      |
-|           - models/fabula-blueprint-1b.Q4_K_M.gguf (750 MB artifact)              |
+|           - models/Llama-3.2-1B-Instruct.Q4_K_M.gguf (750 MB artifact)            |
 |                                                                                   |
 |  Phase 4: Runtime Orchestration & Menu Pre-Warming                                |
 |           - src/fabula/generation/local_runner.py (1B GGUF adapter)               |

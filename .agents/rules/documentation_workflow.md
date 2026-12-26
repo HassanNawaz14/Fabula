@@ -1,10 +1,11 @@
-# Rule: Documentation Workflow and File Access Restrictions
+# Rule: Documentation Workflow and File Access
 
 ## Description
-Enforces the separation between human-oriented LaTeX documents and AI-oriented Markdown documents within this workspace, and the precedence of the project's sources of truth.
+Maintains the separation between human-facing manuscripts and context-efficient Markdown documentation, and enforces the precedence of the project's sources of truth.
 
 ## Guidelines
-1. **Never read `docs/latex/`**: Under no circumstances should the agent use `view_file`, `grep_search`, or other inspection tools on files within `docs/latex/` unless the user explicitly requests changes or compilation of the LaTeX report (it is the human-facing academic deliverable; the Markdown docs are the context-efficient working source).
-2. **Markdown for working context**: For all reading, architectural understanding, and documentation updates, use `docs/md/DOCUMENTATION.md`.
-3. **Truth files decide**: For any product decision (scope, features, architecture choices), `docs/features.md` and `docs/FABULA_DEVPLAN_SOURCE.md` are the sole sources of truth; the generated plan lives in `docs/dev_plan/`. On conflict with `README.md`, `DOCUMENTATION.md`, or `assets/`, the truth files win.
-4. **Token Conservation**: Markdown is the designated context-efficient representation for AI interaction; LaTeX is the formal presentation deliverable for the user.
+1. **Working context is Markdown**: use `docs/md/DOCUMENTATION.md` for architecture, schemas, and implementation details.
+2. **Truth files decide**: for product decisions (scope, features, architecture choices), `docs/features.md` and `docs/FABULA_DEVPLAN_SOURCE.md` are the sole sources of truth; the generated plan lives in `docs/dev_plan/`. On conflict with `README.md`, `DOCUMENTATION.md`, `assets/`, the paper, or the report, the truth files win.
+3. **Human-facing manuscripts**: `docs/paper/` (Research Paper) and `docs/final_report/` (Technical Report) are derived deliverables and may be read or edited for proofreading and release updates. `docs/latex/` has been retired; do not reference it.
+4. **Release materials**: `docs/publication/` holds submission metadata and human-handoff instructions; `docs/model_cards/` holds model cards. Never invent a DOI or claim an upload occurred.
+5. **LaTeX hygiene**: compile with two `pdflatex -interaction=nonstopmode -halt-on-error main.tex` runs from the manuscript directory when needed; remove `.aux`, `.log`, `.out`, `.toc`, `.fls`, `.fdb_latexmk`, and similar intermediates while keeping the final PDFs.

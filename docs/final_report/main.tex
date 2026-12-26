@@ -28,7 +28,9 @@
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
 \usepackage[colorlinks=true,linkcolor=FNavy,citecolor=FTeal,urlcolor=FTeal,
             bookmarks=true,pdftitle={Fabula: A Neurosymbolic Engine for AI-Generated Mystery Games},
-            pdfauthor={Hafiz Muhammad Hassan, Hassan Nawaz, Muhammad Ibrahim}]{hyperref}
+            pdfauthor={Hafiz Muhammad Hassan, Muhammad Ibrahim, Shanzey Shahid},
+            pdfsubject={Final Project Report: neurosymbolic generation and deterministic play for AI-generated mystery games},
+            pdfkeywords={neurosymbolic AI, language models, mystery games, procedural content generation, QLoRA, edge inference}]{hyperref}
 
 % ---------------------------------------------------------------------------
 % Palette and typography
@@ -203,9 +205,11 @@
 \vfill
 \begin{center}
   {\sffamily\small\color{FCream!90}\bfseries
-    HAFIZ MUHAMMAD HASSAN \quad\textperiodcentered\quad 24L-2610\\[2pt]
-    MUHAMMAD IBRAHIM \quad\textperiodcentered\quad 24L-2602\\[2pt]
-    SHANZEY SHAHID \quad\textperiodcentered\quad 22L-7451}\\[0.85cm]
+    HAFIZ MUHAMMAD HASSAN\\[2pt]
+    MUHAMMAD IBRAHIM\\[2pt]
+    SHANZEY SHAHID}\\[0.35cm]
+  {\sffamily\footnotesize\color{FCream!70}
+    \texttt{hafizhassan142003@gmail.com}}\\[0.45cm]
   {\sffamily\footnotesize\color{FCream!70}
     National University of Computer and Emerging Sciences\\ (FAST-NUCES), Lahore}\\[0.45cm]
   {\sffamily\footnotesize\color{FGold}\reportdate}
@@ -236,7 +240,7 @@ Across 44 measured generation runs the fast route was schema-valid and solvabili
   \item A \textbf{compact blueprint DSL} and symbolic compiler that move JSON syntax and bookkeeping out of the neural model, cutting generation from minutes to seconds without sacrificing schema validity.
   \item A \textbf{machine-enforced knowledge boundary} for NPC dialogue: the engine-only truth file never enters a prompt, and per-NPC isolation is verified by tests rather than prompt wording.
   \item A \textbf{reproducible evaluation harness} that records hardware, model hashes, per-stage timings, token counts, validation outcomes, solvability proofs, and repeatability across 44 runs.
-  \item An end-to-end, \textbf{playable artefact}: 16 curated cases, a Pygame client, CLI generation, and a live-API/scripted conversation layer.
+  \item An end-to-end, \textbf{playable artefact}: 17 curated cases, a Pygame client, CLI generation, and a live-API/scripted conversation layer.
 \end{itemize}
 \end{keybox}
 
@@ -305,7 +309,7 @@ The project deliberately excludes several attractive but out-of-scope ideas: a r
 \end{itemize}
 
 \section{Report Organisation}
-Chapter~\ref{ch:related} situates the work in generative agents, neurosymbolic AI, and fair-play mystery design. Chapter~\ref{ch:architecture} gives the two-phase architecture and the bundle contract. Chapter~\ref{ch:generation} details both generation routes and the solvability proof. Chapter~\ref{ch:data} covers the synthetic dataset, teacher expansion, distillation, and QLoRA training. Chapter~\ref{ch:play} describes the deterministic engine, the spoiler firewall, the conversation layer, and the interface. Chapter~\ref{ch:eval} reports the evaluation. Chapter~\ref{ch:discussion} discusses trade-offs, limitations, and future work, and Chapter~\ref{ch:conclusion} concludes.
+Chapter~\ref{ch:related} situates the work in generative agents, neurosymbolic AI, and fair-play mystery design. Chapter~\ref{ch:architecture} gives the two-phase architecture and the bundle contract. Chapter~\ref{ch:generation} details both generation routes and the solvability proof. Chapter~\ref{ch:data} covers the synthetic dataset, teacher expansion, synthetic blueprint generation, and QLoRA training. Chapter~\ref{ch:play} describes the deterministic engine, the spoiler firewall, the conversation layer, and the interface. Chapter~\ref{ch:eval} reports the evaluation. Chapter~\ref{ch:discussion} discusses trade-offs, limitations, and future work, and Chapter~\ref{ch:conclusion} concludes.
 
 \chapter{Background and Related Work}
 \label{ch:related}
@@ -491,7 +495,7 @@ The staged route predates the blueprint work and remains useful as a comparison.
 Two final repairs run after all stages. If the culprit has no secret \texttt{did} fact, the engine adds one from the truth file. If no clue implies a culprit-owned fact, the crime-scene clue is linked to the culprit's account. These repairs guarantee a playable case, but they also reveal the core weakness of the staged route: the model is asked to maintain global consistency across thousands of tokens, and the engine has to repair the result after the fact.
 
 \begin{warnbox}[Why the staged route is no longer the default]
-The staged route is valid and expressive, but it is not a ten-minute-game generator. On the measured machine it took 657.7\,s on average for two valid runs, failed validation once in three attempts, and required over 3.4\,GB of RAM. The blueprint route is 72.8 times faster at roughly 1.5\,GB. The staged route is retained for comparison and as a source of teacher data, not as the shipping path.
+The staged route is valid and expressive, but it is not a ten-minute-game generator. On the measured machine it took 657.7\,s on average for two valid runs, failed validation once in three attempts, and required over 3.4\,GB of RAM. The blueprint route is 72.8 times faster at roughly 1.5\,GB. The staged route is retained for comparison as a baseline, not as the shipping path.
 \end{warnbox}
 
 \section{Solvability}
@@ -512,7 +516,7 @@ Generation writes to a temporary sibling directory. Only after the complete bund
 \label{ch:data}
 
 \section{The Skeleton Corpus}
-Training begins with structured skeletons rather than finished prose. A skeleton fixes the scenario type, tone, difficulty, cast size, location graph, clue count, and disclosure facts. We generated 300 skeletons, exactly 100 each of theft, disappearance, and murder, with a balanced tone distribution (101 cozy, 99 dark, 100 neutral). The generator enforces a set of invariants before a skeleton is accepted: every location is reachable, every NPC has a schedule, every secret has an owner, and every scenario has one culprit. The cleaning report records zero rejected and zero duplicate scenarios, and the corpus is sealed with an integrity hash.
+Training begins with structured skeletons rather than finished prose. A skeleton fixes the scenario type, tone, difficulty, cast size, location graph, clue count, and disclosure facts. We generated 300 skeletons, exactly 100 each of theft, disappearance, and murder, with a balanced tone distribution (102 cozy, 99 dark, 99 neutral). The generator enforces a set of invariants before a skeleton is accepted: every location is reachable, every NPC has a schedule, every secret has an owner, and every scenario has one culprit. The cleaning report records zero rejected and zero duplicate scenarios, and the corpus is sealed with an integrity hash.
 
 \begin{figure}[htbp]
   \centering
@@ -584,8 +588,8 @@ The staged route fine-tunes Qwen2.5-3B-Instruct. The base model is loaded in fou
   \label{fig:qwen-gguf}
 \end{figure}
 
-\section{Blueprint Distillation and the 1B Student}
-The 1B student never sees the staged JSON. It is trained on blueprint sketches produced by the teacher and checked by the compiler. We generated 1,500 DSL samples with disjoint seeds, split 1,200/150/150 into train, validation, and test. The student is Llama-3.2-1B-Instruct loaded in four-bit precision, with the same rank-16 LoRA configuration, a maximum sequence length of 1,024, response-only masking, two epochs, a learning rate of $2\times10^{-4}$, cosine scheduling, 20 warm-up steps, and an effective batch size of eight (four per device times two accumulation steps). Training took roughly 35 minutes on one T4. The console captures in Figures~\ref{fig:llama} and~\ref{fig:llama-export} record the run: 11.27 million trainable parameters (0.90\% of the model), 300 optimizer steps, and a final training loss of 0.028. The adapter is then merged and quantised to Q4\_K\_M.
+\section{Blueprint Data Generation and the 1B Student}
+The 1B student never sees the staged JSON or the teacher's output. It is trained on blueprint sketches from a deterministic Python generator, each checked by the compiler. We generated 1,500 DSL samples with disjoint seeds, split 1,200/150/150 into train, validation, and test. This is synthetic distillation from the seed generator, not teacher-output distillation. The student is Llama-3.2-1B-Instruct loaded in four-bit precision, with the same rank-16 LoRA configuration, a maximum sequence length of 1,024, response-only masking, two epochs, a learning rate of $2\times10^{-4}$, cosine scheduling, 20 warm-up steps, and an effective batch size of eight (four per device times two accumulation steps). Training took roughly 35 minutes on one T4. The console captures in Figures~\ref{fig:llama} and~\ref{fig:llama-export} record the run: 11.27 million trainable parameters (0.90\% of the model), 300 optimizer steps, and a final training loss of 0.028. The adapter is then merged and quantised to Q4\_K\_M.
 
 \begin{figure}[htbp]
   \centering
@@ -599,7 +603,7 @@ The 1B student never sees the staged JSON. It is trained on blueprint sketches p
     \caption{Training the 1B student. The run covers 1,200 examples in 300 steps; loss falls to 0.028.}
     \label{fig:llama-loss}
   \end{subfigure}
-  \caption{Blueprint distillation of the 1B student. Only 0.90\% of the parameters are trainable; the run completes in about 35 minutes on one T4.}
+  \caption{Training the 1B blueprint student on compiler-verified synthetic DSL data. Only 0.90\% of the parameters are trainable; the run completes in about 35 minutes on one T4.}
   \label{fig:llama}
 \end{figure}
 
@@ -629,7 +633,7 @@ The 1B student never sees the staged JSON. It is trained on blueprint sketches p
     \midrule
     Teacher expansion & Qwen2.5-7B-Instruct (FP16) & batch 8, 300 skeletons, greedy-free sampling & 2,558 SFT pairs \\
     3B staged SFT & Qwen2.5-3B-Instruct (4-bit) & seq 2,560; $r{=}16$, $\alpha{=}16$; 2 epochs; 512 steps; lr $2\text{e-}4$ & Q4\_K\_M, 1.93\,GB \\
-    DSL distillation & Qwen2.5-3B (teacher) & 1,500 seeds; compiler-verified & 1,200/150/150 split \\
+    DSL data generation & Deterministic generator & 1,500 seeds; compiler-verified & 1,200/150/150 split \\
     1B blueprint SFT & Llama-3.2-1B-Instruct (4-bit) & seq 1,024; $r{=}16$, $\alpha{=}16$; 2 epochs; lr $2\text{e-}4$ & Q4\_K\_M GGUF \\
     \bottomrule
   \end{tabular}
@@ -693,7 +697,7 @@ The client is a thin Pygame \cite{pygame} layer over the engine. It renders the 
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.49\textwidth}
     \includegraphics[width=\linewidth]{figures/case_picker.png}
-    \caption{The curated case library. Sixteen validated bundles ship with the project.}
+    \caption{The curated case library. Seventeen validated bundles ship with the project.}
     \label{fig:cases}
   \end{subfigure}
   \caption{Case resolution and selection.}
@@ -708,7 +712,7 @@ The client is a thin Pygame \cite{pygame} layer over the engine. It renders the 
 \end{figure}
 
 \section{Case Library and Offline Play}
-Sixteen validated cases are curated in the repository. They cover all three mystery types, three tones, and both easy and normal difficulty, and they are regenerated only when the schema or compiler changes. The library is the offline showcase: a player can install the game, choose a ready case, and play without a model file, an API key, or a network connection. Local generation is an option, not a prerequisite.
+Seventeen validated cases are curated in the repository. They cover all three mystery types and all three tones at normal difficulty, and they are regenerated only when the schema or compiler changes. The library is the offline showcase: a player can install the game, choose a ready case, and play without a model file, an API key, or a network connection. Local generation is an option, not a prerequisite.
 
 \chapter{Evaluation}
 \label{ch:eval}
@@ -716,7 +720,7 @@ Sixteen validated cases are curated in the repository. They cover all three myst
 \section{Research Questions and Protocol}
 The evaluation asks four questions. \textbf{RQ1:} Does each route produce schema-valid bundles? \textbf{RQ2:} Are the bundles solvable, and is the proof recorded? \textbf{RQ3:} What are the end-to-end latency and memory costs on consumer hardware? \textbf{RQ4:} What does a small qualitative rubric reveal about narrative quality?
 
-Runs were recorded against commit \texttt{852e10}, on an Intel Alder Lake-class CPU (Family 6, Model 154, Stepping 4) with 10 physical and 12 logical cores and 31.69\,GB of RAM, using 11 threads and temperature 0.6. Both model hashes matched the manifest. The protocol included five cold fast runs, thirty warm fast runs plus a discarded warm-up, nine fast repeats across three seeds, three staged runs (two valid, one failure), and one staged repeat. In total, 44 fast runs were included in the validity and latency statistics.
+Runs were recorded against commit \texttt{852e104}, on an Intel Alder Lake-class CPU (Family 6, Model 154, Stepping 4) with 10 physical and 12 logical cores and 31.69\,GB of RAM, using 11 threads and temperature 0.6. Both model hashes matched the manifest. The protocol included five cold fast runs, thirty warm fast runs, nine fast repeats across three seeds, three staged cold runs (two valid, one failure), and one staged repeat; two discarded warm-up records preceded the warm conditions. In total, 44 fast runs were included in the validity and latency statistics.
 
 \begin{table}[htbp]
   \centering
@@ -732,7 +736,7 @@ Runs were recorded against commit \texttt{852e10}, on an Intel Alder Lake-class 
     Staged 3B, repeat & 1 & 1 & 1363.304 & 3547.0 \\
     \bottomrule
   \end{tabular}
-  \caption{Measurement matrix. The staged repeat is a case study, not an estimate; its extra model calls reflect retries. Warm-up records are excluded from the summary statistics.}
+  \caption{Measurement matrix. The staged repeat is a case study, not an estimate. Warm-up records are excluded from the summary statistics.}
   \label{tab:runs}
 \end{table}
 
@@ -744,7 +748,7 @@ The staged route succeeded twice and failed once. The failure occurred after 628
 \section{Latency and Memory}
 Warm fast generation averaged 9.03 seconds end-to-end (median 9.01, SD 0.60), including 9.01 seconds of model inference and 25 milliseconds of parsing, validation, compilation, and publication. Output averaged 279 tokens at 31.0 tokens/s. Cold runs added about one second of model load. Peak RSS was 1.48\,GB.
 
-Staged generation averaged 657.7 seconds for the two valid cold runs (623.2 and 692.2), at 5.27 tokens/s and 3.55\,GB peak RSS. The single repeat with retries took 1,363 seconds at 2.69 tokens/s. The end-to-end speed-up of the fast route is $657.662/9.032=72.8\times$; the memory ratio is $3545.9/1482.1=2.39\times$.
+Staged generation averaged 657.7 seconds for the two valid cold runs (623.2 and 692.2), at 5.27 tokens/s and 3.55\,GB peak RSS. A single repeat run took 1,363 seconds at 2.69 tokens/s. The end-to-end speed-up of the fast route is $657.662/9.032=72.8\times$; the memory ratio is $3545.9/1482.1=2.39\times$.
 
 \begin{figure}[htbp]
   \centering
@@ -763,7 +767,7 @@ Staged generation averaged 657.7 seconds for the two valid cold runs (623.2 and 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.8\textwidth]{figures/staged_calls.png}
-  \caption{Staged route cost per model call. The first three calls build the world, cast, and truth/clues; later calls produce each NPC. Retries add calls and can dominate the total.}
+  \caption{Staged route cost per model call. The first three calls build the world, cast, and truth/clues; later calls produce each NPC. Repeated or retried calls, when required, add runs to the total.}
   \label{fig:staged-calls}
 \end{figure}
 
@@ -793,7 +797,7 @@ Four generated cases were scored by a human rater on six dimensions, each from 1
 The pattern is informative. The architecture does what it was designed to do: characters stay coherent, memories do not leak, and the solution is usually reachable. The failures are about \emph{surface specificity}. Clues such as ``a physical trace: theft trace'' are formally linked to a culprit fact but give the player nothing to reason with. Internal identifiers (\texttt{loc\_library}, \texttt{npc\_baker}) occasionally leak into player-facing text. Titles and intros can disagree about the stolen item. These are not architectural failures; they are prompt, schema, and post-processing gaps, and they define the next iteration.
 
 \section{Reproducibility and Diversity}
-Across 31 distinct seeds the fast route produced 31 distinct bundles, five distinct titles, and fifteen distinct culprit names. Same-seed repeats were mostly stable but not perfectly so: two of five seeds produced two distinct bundles across repetitions, which is expected at temperature 0.6. The practical consequence is that a case is reproducible when its seed, model hash, and settings are recorded, but not bit-identical across every rerun. The evaluation records all three.
+Across 31 distinct seeds the fast route produced 31 distinct bundles, five distinct titles, and fifteen distinct culprit names. Same-seed repeats were mostly stable but not perfectly so: four of five seeds produced two distinct bundles across repetitions, which is expected at temperature 0.6. The practical consequence is that a case is reproducible when its seed, model hash, and settings are recorded, but not bit-identical across every rerun. The evaluation records all three.
 
 \section{Threats to Validity}
 The staged sample is small (two valid runs), so its mean is a case study rather than an estimate. All measurements come from one machine; the 72.8-fold gap is robust to reasonable hardware variation because it is driven by token count and model size, but the absolute latencies are not portable. The rubric has four cases and two provisional entries, and it was scored by one rater. Live-provider behaviour was not part of this run: keys, judge protocol, and the probe suite belong to the next evaluation phase, and the scripted fallback is excluded from provider metrics by design.
@@ -836,6 +840,22 @@ Fabula began with a simple observation: a ten-minute mystery game cannot spend h
 The evaluation supports the design. The fast route was valid and solvable in 44 out of 44 measured runs, averaged 9.03 seconds warm on a laptop CPU, used 1.48\,GB of memory, and was 72.8 times faster end-to-end than the staged 3B route. A small rubric shows strong coherence and memory isolation, and pinpoints clue specificity and prose as the remaining quality gaps.
 
 The broader lesson is that generative game content benefits from an explicit boundary between \emph{what the model imagines} and \emph{what the engine can prove}. The boundary makes cases fast, testable, and safe to publish. It also makes the next iteration tractable: improve the sketch, and the compiler will carry it.
+
+\chapter*{Data Availability and Declarations}
+\addcontentsline{toc}{chapter}{Data Availability and Declarations}
+\markboth{Data Availability and Declarations}{Data Availability and Declarations}
+
+\textbf{Code and data availability.} The source code, 17 curated case bundles, model manifest, evaluation harness, raw run records, and provenance analysis are publicly available in the project repository at \url{https://github.com/HassanNawaz14/Fabula}. The synthetic skeleton corpus is regenerated deterministically by \texttt{python data/scripts/collect.py} and included in the Zenodo release accompanying this report. The repository documents the commands needed to reproduce the reported analyses. Model weights are not stored in version control; their filenames, base models, quantisation settings, licences, and SHA-256 digests are recorded in \texttt{models/model\_manifest.json}.
+
+\textbf{Licensing.} The source code is released under the Apache License 2.0. This report, the synthetic data, and the evaluation records are released under the Creative Commons Attribution 4.0 International licence (CC BY 4.0). The fine-tuned Qwen2.5-3B model is distributed under Apache 2.0; the fine-tuned Llama-3.2-1B model is subject to the Llama 3.2 Community License. Third-party attributions are listed in \texttt{NOTICE}.
+
+\textbf{Author contributions.} All three authors contributed to the design, implementation, evaluation, and preparation of this report.
+
+\textbf{Funding.} This project received no external funding.
+
+\textbf{Competing interests.} The authors declare no competing interests.
+
+\textbf{Use of generative AI.} Generative AI tools were used to assist with drafting, editing, and formatting this report. The authors reviewed and verified the technical content, code, and reported results, and take responsibility for the work.
 
 % ===========================================================================
 % REFERENCES
@@ -1019,7 +1039,7 @@ python -m ruff check .
 python -m ruff format --check .
 \end{lstlisting}
 
-Training programs live in \texttt{training/scripts/} and are designed for Kaggle notebooks. The teacher expansion, staged 3B SFT, DSL distillation, and 1B student SFT are separate scripts so that each stage can be re-run without repeating the others. Evaluation records, model manifests, and the rubric sheet are committed; raw model outputs and weights are not.
+Training programs live in \texttt{training/scripts/} and are designed for Kaggle notebooks. The teacher expansion, staged 3B SFT, synthetic blueprint data generation, and 1B student SFT are separate scripts so that each stage can be re-run without repeating the others. Evaluation records, model manifests, and the rubric sheet are committed; raw model outputs and weights are not.
 
 \vspace{0.6cm}
 \begin{keybox}[One-line reproduction]

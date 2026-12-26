@@ -1,8 +1,9 @@
-"""Kaggle Teacher Distillation Script for Fabula Compact Blueprints.
+"""Kaggle Blueprint Data Generation Script for Fabula Compact Blueprints.
 
-Generates 1,500 diverse mystery configurations, expands them via Teacher LLM
-into Compact Blueprint DSL, verifies them through the symbolic compiler,
-and partitions them into disjoint train/val/test splits for student SFT.
+Generates 1,500 diverse mystery configurations with the deterministic Python
+blueprint generator, verifies them through the symbolic compiler, and
+partitions them into disjoint train/val/test splits for student SFT. No
+teacher language model is used.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ def main():
     output_dir = os.environ.get("FABULA_DATA_DIR", "data/processed")
     os.makedirs(output_dir, exist_ok=True)
 
-    print("Generating 1,500 validated teacher blueprint samples...")
+    print("Generating 1,500 deterministic verified blueprint samples...")
     all_samples = []
     for seed in range(1500):
         sample = generate_synthetic_blueprint_sample(seed)
@@ -65,7 +66,7 @@ def main():
                 f.write(json.dumps(item) + "\n")
         print(f"Saved {len(data)} samples to {out_path}")
 
-    print("Distillation dataset generation complete!")
+    print("Blueprint dataset generation complete!")
 
 
 if __name__ == "__main__":

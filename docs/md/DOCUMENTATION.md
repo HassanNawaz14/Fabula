@@ -135,7 +135,7 @@ Player settings: mystery_type, tone, difficulty, seed
      ▼
 [System 1: Neural Story Planning (Edge SLM)]
 Fine-tuned Llama-3.2-1B-Instruct (Q4_K_M GGUF, ~770 MB)
-Emits Compact Blueprint DSL (~140 tokens in ~11s, zero grammar masking stalls)
+Emits Compact Blueprint DSL (~243–299 output tokens in ~9s warm on the recorded CPU)
      │
      ▼
 [System 2: Symbolic Compilation & Solvability]
@@ -151,7 +151,7 @@ Atomic Publication: complete 9-file Pydantic bundle in bundles/<name> (0 errors)
 
 **Benchmark Comparison:**
 - *Legacy 9-Stage JSON (Qwen2.5-3B)*: ~7,500 tokens, 9 GBNF grammars, 35–40 minutes on CPU.
-- *Neurosymbolic NMS (Llama-3.2-1B)*: ~140 tokens, 0 grammar stalls, **24.2s cold / ~11s warm** on CPU (~150× speedup).
+- *Neurosymbolic NMS (Llama-3.2-1B)*: 44/44 measured runs schema-valid and solvability-proved; **9.03s warm / 9.80s cold** end-to-end on the recorded CPU, ~31 tokens/s. The staged 3B baseline averaged 657.7s over two valid runs (~72.8× slower end-to-end).
 
 ### 3.2 The Game Bundle (output of Phase 1)
 

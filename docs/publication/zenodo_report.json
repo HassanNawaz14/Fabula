@@ -1,0 +1,39 @@
+{
+  "title": "Fabula: A Neurosymbolic Engine for AI-Generated Mystery Games --- Technical Report",
+  "description": "<p>Technical report accompanying the Research Square preprint on Fabula, a two-tier neurosymbolic generation pipeline for playable mystery games. The fast route fine-tunes a 1B Llama-3.2 model to emit a Compact Blueprint DSL; a deterministic symbolic compiler expands it into validated bundles and proves solvability. A staged 3B Qwen2.5 JSON route is evaluated as the baseline. The report documents architecture, training data, evaluation protocol, results, released artifacts, licensing, and limitations.</p><p>This report is licensed CC BY 4.0. Model weights are not included; see the repository NOTICE and models/model_manifest.json for upstream licenses and SHA-256 digests.</p>",
+  "creators": [
+    {
+      "name": "Hassan, Hafiz Muhammad",
+      "affiliation": "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+    },
+    {
+      "name": "Ibrahim, Muhammad",
+      "affiliation": "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+    },
+    {
+      "name": "Shahid, Shanzey",
+      "affiliation": "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+    }
+  ],
+  "keywords": [
+    "language models",
+    "neurosymbolic AI",
+    "procedural content generation",
+    "mystery games",
+    "QLoRA",
+    "edge inference"
+  ],
+  "license": "cc-by-4.0",
+  "upload_type": "publication",
+  "publication_type": "report",
+  "version": "1.0.0",
+  "language": "eng",
+  "access_right": "open",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/HassanNawaz14/Fabula",
+      "relation": "isSupplementedBy",
+      "scheme": "url"
+    }
+  ]
+}

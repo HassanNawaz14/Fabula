@@ -6,12 +6,20 @@ This directory contains the training pipeline scripts, data policies, and execut
 
 ## 1. Architecture Overview
 
-Fabula uses a **two-tier neurosymbolic architecture**:
+Fabula has **two evaluated generation routes**:
+
+**Fast blueprint route (production):**
+1. **Deterministic blueprint data:** `src/fabula/generation/synthetic_blueprint.py` generates compiler-verified Compact Blueprint DSL samples from deterministic seeds. `training/scripts/kaggle_blueprint_distillation.py` produces 1,500 samples split 1,200/150/150. No teacher language model is involved.
+2. **1B QLoRA SFT:** `unsloth/Llama-3.2-1B-Instruct-bnb-4bit` is fine-tuned on the 1,200 training sketches, then exported as a `Q4_K_M` GGUF. At runtime the model emits only the compact DSL; a deterministic compiler builds and proves the bundle.
+
+**Staged baseline route (comparison):**
 1. **Deterministic Logic Skeletons (Pure Python):** Generated in `0.5s` via [`src/fabula/training_data/`](../../src/fabula/training_data/). Locks in IDs, schedules, graph connectivity, clues, and crime truth.
 2. **Teacher Model Expansion (Apache 2.0):** Evaluated on Kaggle Dual Tesla T4 GPUs using `Qwen/Qwen2.5-7B-Instruct` to enrich location and NPC descriptive prose into natural, evocative mystery writing.
 3. **Pydantic V2 & Spoiler Firewall Audit:** Every stage pair is programmatically verified using [`data/scripts/audit_sft.py`](../../data/scripts/audit_sft.py).
-4. **QLoRA SFT Fine-Tuning:** The small in-game generation model (`unsloth/Qwen2.5-3B-Instruct-bnb-4bit`) is fine-tuned for 2 epochs on Kaggle T4 using **Unsloth**.
-5. **Quantized GGUF Export:** Exported to 4-bit `Q4_K_M` GGUF format for local CPU pre-game generation (< 2.5 GB RAM footprint, < 2 minutes on quad-core CPU).
+4. **QLoRA SFT Fine-Tuning:** The 3B baseline (`unsloth/Qwen2.5-3B-Instruct-bnb-4bit`) is fine-tuned for 2 epochs on Kaggle T4 using **Unsloth**.
+5. **Quantized GGUF Export:** Exported to 4-bit `Q4_K_M` GGUF format for local CPU pre-game generation.
+
+The teacher-output provenance in the staged route applies only to the 3B baseline. The 1B blueprint data is generated deterministically.
 
 ---
 
@@ -79,7 +87,15 @@ python training/scripts/kaggle_qlora_sft.py
 
 ---
 
-## 4. Local Dataset Verification
+## 4. Fast Blueprint Route (1B)
+
+* **Data generator:** [training/scripts/kaggle_blueprint_distillation.py](scripts/kaggle_blueprint_distillation.py) calls `generate_synthetic_blueprint_sample(seed)` for seeds 0–1499 and writes 1,200/150/150 train/val/test splits.
+* **Fine-tuning script:** [training/scripts/kaggle_student_qlora.py](scripts/kaggle_student_qlora.py) fine-tunes `meta-llama/Llama-3.2-1B-Instruct` with QLoRA (`r=16`, `alpha=16`, 2 epochs) and exports `Llama-3.2-1B-Instruct.Q4_K_M.gguf`.
+* **Evaluation:** see `evaluation/generation_comparison/` and the Research Paper in `docs/paper/`. The model weights are not committed; hashes and licenses are in `models/model_manifest.json`.
+
+---
+
+## 5. Local Dataset Verification
 
 To re-run the full Pydantic schema and spoiler firewall audit on your local machine:
 

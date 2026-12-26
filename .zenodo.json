@@ -1,0 +1,39 @@
+{
+  "title": "Fabula: Neurosymbolic Generation of Playable Mystery Games (Artifact Release)",
+  "description": "<p>Artifact release for the Fabula research paper and technical report. The archive contains the source code, 17 validated curated case bundles, deterministic synthetic-data generators, model manifest with artifact SHA-256 digests, evaluation harness and records, provenance analysis, and publication sources. A fine-tuned Llama-3.2-1B blueprint model and a deterministic compiler produce schema-valid, solvability-proved mystery bundles; a fine-tuned Qwen2.5-3B staged-JSON model is included as the measured baseline.</p><p>Component licenses: source code is licensed under Apache-2.0. The paper, technical report, synthetic data, evaluation records, and original diagrams are licensed under CC BY 4.0. Model weights are not included and remain subject to the upstream Qwen2.5 (Apache-2.0) and Llama 3.2 Community License terms; see NOTICE and models/model_manifest.json.</p>",
+  "creators": [
+    {
+      "name": "Hassan, Hafiz Muhammad",
+      "affiliation": "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+    },
+    {
+      "name": "Ibrahim, Muhammad",
+      "affiliation": "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+    },
+    {
+      "name": "Shahid, Shanzey",
+      "affiliation": "National University of Computer and Emerging Sciences (FAST-NUCES), Lahore, Pakistan"
+    }
+  ],
+  "keywords": [
+    "language models",
+    "neurosymbolic AI",
+    "procedural content generation",
+    "mystery games",
+    "QLoRA",
+    "edge inference"
+  ],
+  "license": "other-open",
+  "upload_type": "software",
+  "version": "1.0.0",
+  "language": "eng",
+  "access_right": "open",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/HassanNawaz14/Fabula",
+      "relation": "isDerivedFrom",
+      "scheme": "url"
+    }
+  ],
+  "notes": "Combined artifact record: code is Apache-2.0; manuscript, synthetic data, evaluation records, and original diagrams are CC BY 4.0. Model weights are not archived; see NOTICE and models/model_manifest.json."
+}
